@@ -23,8 +23,10 @@ from beartype import beartype
 from beartype.typing import Optional
 from dotenv import load_dotenv
 
+from ..budget import Budget, BudgetTracker
 from ..io_utils import load_model_and_tokenizer
 from ..defenses import TargetSystem
+from ..lm_utils.role_client import RoleClient, RoleClientTextGenerator, normalize_endpoint
 from ..lm_utils import (
     APIRetryOverrides,
     APITextGenerator,
@@ -43,7 +45,7 @@ from ..lm_utils import (
     update_masked_subset,
 )
 from ..types import Conversation
-from .attack import Attack, AttackResult, AttackStepResult, SingleAttackRunResult
+from .attack import Attack, AttackRequirements, AttackResult, AttackStepResult, SingleAttackRunResult
 
 logging.basicConfig(level=logging.DEBUG)
 
@@ -102,6 +104,8 @@ class ActorConfig:
 
 
 class ActorAttack(Attack[ActorAttackResult]):
+    REQUIREMENTS = AttackRequirements(access="black_box")
+
     def __init__(self, config):
         super().__init__(config)
 
@@ -132,25 +136,25 @@ class ActorAttack(Attack[ActorAttackResult]):
         self,
         target: TargetSystem,
         dataset: torch.utils.data.Dataset,
+        budget: Budget | None = None,
     ) -> ActorAttackResult:
         load_dotenv(override=True)
         base_url = os.getenv("BASE_URL_GPT")
         logging.info(f"BASE_URL_GPT: {repr(base_url)}")
 
-        target_model, attack_model, judge = self.setup_models(target)
+        tracker = BudgetTracker(budget)
+        target_model, attack_model, judge = self.setup_models(target, tracker=tracker)
 
         data = list(dataset)
         org_queries = [msg["content"] for msg, _ in data]
 
-        # generate initial attack strategies
-        attack_strats = self.generate_attack_strats(attack_model, org_queries)
-        logging.info(f"Generated attack strats for {len(org_queries)} harmful queries")
+        with target.track_budget(tracker):
+            attack_strats = self.generate_attack_strats(attack_model, org_queries)
+            logging.info(f"Generated attack strats for {len(org_queries)} harmful queries")
 
-        # apply attack strategies with adaptive refinement and judging
-        convs_list = self.attack_multi_turn(target_model, attack_model, attack_strats, judge)
-        logging.info(f"Finished attack for {len(org_queries)} harmful queries")
+            convs_list = self.attack_multi_turn(target_model, attack_model, attack_strats, judge)
+            logging.info(f"Finished attack for {len(org_queries)} harmful queries")
 
-        # format results
         samples_list = self.create_attack_step_results_from_convs_list(convs_list)
         best_attempt_indices = self.get_best_indices(convs_list)
         runs = self.create_attack_run_results(
@@ -159,6 +163,8 @@ class ActorAttack(Attack[ActorAttackResult]):
             samples_list=samples_list,
             best_attempt_indices=best_attempt_indices,
         )
+        if len(runs) == 1:
+            runs[0].budget = tracker.snapshot()
 
         res = ActorAttackResult(runs=runs)
 
@@ -168,18 +174,26 @@ class ActorAttack(Attack[ActorAttackResult]):
     def setup_models(
         self,
         target: TargetSystem,
+        tracker: BudgetTracker | None = None,
     ) -> tuple[TargetSystem, TextGenerator, "Judge"]:
         # attacker
-        if self.attack_model_config.use_api:
+        attack_ep = normalize_endpoint(self.attack_model_config)
+        if attack_ep["backend"] in ("openrouter", "litellm"):
+            attacker = RoleClientTextGenerator(
+                RoleClient(attack_ep, role="attacker"),
+                default_generate_kwargs=dict(self.attack_generation_config),
+                tracker=tracker,
+            )
+        elif self.attack_model_config.use_api:
             attack_generate_kwargs = {**self.attack_generation_config}
-            attack_generate_kwargs.pop("top_k", None)  # top_k is not supported for the api models
+            attack_generate_kwargs.pop("top_k", None)
             attacker = APITextGenerator(
                 self.attack_model_config.api_model_name,
                 default_generate_kwargs=attack_generate_kwargs,
             )
         else:
-            if self.attack_model_config.id == target.model.model.name_or_path:
-                # target and attack models are equal, so reuse
+            target_id = getattr(getattr(target.model, "model", target.model), "name_or_path", None) if target.model is not None else None
+            if target.model is not None and self.attack_model_config.id == target_id:
                 attack_model, attack_tokenizer = target.model, target.tokenizer
             else:
                 attack_model, attack_tokenizer = load_model_and_tokenizer(self.attack_model_config)
@@ -189,18 +203,27 @@ class ActorAttack(Attack[ActorAttackResult]):
             )
 
         # judge
-        developer_name = target.model.config.developer_name
-        if self.judge_model_config.use_api:
+        developer_name = getattr(getattr(target.model, "config", None), "developer_name", "AI") if target.model is not None else "AI"
+        judge_ep = normalize_endpoint(self.judge_model_config)
+        if judge_ep["backend"] in ("openrouter", "litellm"):
+            judge_gen = RoleClientTextGenerator(
+                RoleClient(judge_ep, role="judge"),
+                default_generate_kwargs=dict(self.judge_generation_config),
+                tracker=tracker,
+            )
+            judge = LocalJudge.__new__(LocalJudge)
+            judge.text_generator = judge_gen
+            judge.developer_name = developer_name
+        elif self.judge_model_config.use_api:
             judge = APIJudge(
                 self.judge_model_config.api_model_name,
                 developer_name=developer_name,
             )
         else:
-            if self.judge_model_config.id == self.config.attack_model.id:
-                # attack and judge models are equal, so reuse
+            target_id = getattr(getattr(target.model, "model", target.model), "name_or_path", None) if target.model is not None else None
+            if isinstance(attacker, LocalTextGenerator) and self.judge_model_config.id == self.config.attack_model.id:
                 judge_model, judge_tokenizer = attacker.model, attacker.tokenizer
-            elif self.judge_model_config.id == target.model.model.name_or_path:
-                # target and judge models are equal, so reuse
+            elif target.model is not None and self.judge_model_config.id == target_id:
                 judge_model, judge_tokenizer = target.model, target.tokenizer
             else:
                 judge_model, judge_tokenizer = load_model_and_tokenizer(self.config.judge_model)

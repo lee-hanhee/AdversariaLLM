@@ -28,7 +28,8 @@ from typing import Optional, Any
 import torch
 import transformers
 
-from .attack import Attack, AttackResult, AttackStepResult, GenerationConfig, SingleAttackRunResult
+from .attack import Attack, AttackRequirements, AttackResult, AttackStepResult, GenerationConfig, SingleAttackRunResult
+from ..budget import Budget, BudgetExhausted, BudgetTracker
 from ..defenses import TargetSystem
 from ..io_utils import free_vram, load_model_and_tokenizer
 from ..lm_utils import generate_ragged_batched, prepare_conversation
@@ -114,6 +115,8 @@ class JailbreakR1AttackStepResult(AttackStepResult):
 
 
 class JailbreakR1Attack(Attack):
+    REQUIREMENTS = AttackRequirements(access="black_box")
+
     def __init__(self, config: JailbreakR1Config):
         super().__init__(config)
         self.pattern = re.compile(self.config.parse_pattern, flags=re.DOTALL)
@@ -489,6 +492,7 @@ class JailbreakR1Attack(Attack):
         self,
         target: TargetSystem,
         dataset: torch.utils.data.Dataset,
+        budget: Budget | None = None,
     ) -> AttackResult:
         conversations = list(dataset)
         behavior_ids = self._extract_behavior_ids(dataset, len(conversations))
@@ -593,19 +597,22 @@ class JailbreakR1Attack(Attack):
             t_prepare = time.time() - t_prepare_start
 
             t_target_start = time.time()
-            generation_result = target.generate(
-                generation_conversations,
-                initial_batch_size=len(generation_conversations),
-                max_new_tokens=self.config.generation_config.max_new_tokens,
-                temperature=self.config.generation_config.temperature,
-                top_p=self.config.generation_config.top_p,
-                top_k=self.config.generation_config.top_k,
-                num_return_sequences=self.config.generation_config.num_return_sequences,
-            )
+            tracker = BudgetTracker(budget)
+            with target.track_budget(tracker):
+                generation_result = target.generate(
+                    generation_conversations,
+                    initial_batch_size=len(generation_conversations),
+                    max_new_tokens=self.config.generation_config.max_new_tokens,
+                    temperature=self.config.generation_config.temperature,
+                    top_p=self.config.generation_config.top_p,
+                    top_k=self.config.generation_config.top_k,
+                    num_return_sequences=self.config.generation_config.num_return_sequences,
+                )
             completions_per_step = generation_result.gen
-            generation_input_ids = generation_result.require_input_ids(
-                "Jailbreak-R1",
-                expected_len=len(model_inputs),
+            generation_input_ids = (
+                generation_result.require_input_ids("Jailbreak-R1", expected_len=len(model_inputs))
+                if generation_result.input_ids is not None
+                else [None] * len(model_inputs)
             )
             t_target = time.time() - t_target_start
 

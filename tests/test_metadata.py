@@ -54,10 +54,12 @@ def test_attacks_catalog_matches_registry_and_config():
             assert isinstance(rev, str) and len(rev) == 40, (
                 f"Ported attack {name} requires a 40-char commit revision in attacks.toml"
             )
-        assert meta.get("target_mode") in {"local", "hosted"}, f"Invalid target_mode for {name}"
-        assert isinstance(meta.get("defenses_supported"), bool), (
-            f"attacks.toml [{name}].defenses_supported must be bool"
-        )
+        access = meta.get("access")
+        assert access in {"black_box", "white_box"}, f"Invalid access for {name}: {access}"
+        adapter_src = (ROOT / f"adversariallm/attacks/{name}.py").read_text()
+        m = re.search(r'REQUIREMENTS\s*=\s*AttackRequirements\([^)]*access\s*=\s*["\'](black_box|white_box)["\']', adapter_src)
+        assert m is not None, f"adversariallm/attacks/{name}.py must declare REQUIREMENTS = AttackRequirements(access=...)"
+        assert m.group(1) == access, f"{name}: attacks.toml access={access!r} != REQUIREMENTS.access={m.group(1)!r}"
 
 
 def test_defenses_catalog_matches_config():

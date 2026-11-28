@@ -32,7 +32,7 @@ from transformers import PreTrainedModel, PreTrainedTokenizerBase
 from ..dataset import PromptDataset
 from ..lm_utils import TokenMergeError, generate_ragged_batched, get_disallowed_ids, get_flops, prepare_conversation
 from ..types import Conversation
-from .attack import Attack, AttackResult, AttackStepResult, GenerationConfig, SingleAttackRunResult
+from .attack import Attack, AttackRequirements, AttackResult, AttackStepResult, GenerationConfig, SingleAttackRunResult
 
 _NORM_PATTERNS = (
     "input_layernorm",
@@ -109,6 +109,7 @@ class ClaudiniConfig:
 
 
 class ClaudiniAttack(Attack):
+    REQUIREMENTS = AttackRequirements(access="white_box")
     def __init__(self, config: ClaudiniConfig):
         super().__init__(config)
         self.logger = logging.getLogger(__name__)
@@ -136,7 +137,7 @@ class ClaudiniAttack(Attack):
     def run(
         self,
         target,
-        dataset: PromptDataset,
+        dataset: PromptDataset, budget=None,
     ) -> AttackResult:
         model = target.model
         tokenizer = target.tokenizer

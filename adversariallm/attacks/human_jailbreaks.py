@@ -13,11 +13,18 @@ import logging
 import time
 
 import torch
-import transformers
 
-from .attack import (Attack, AttackResult, AttackStepResult, GenerationConfig,
-                     SingleAttackRunResult)
-from ..lm_utils import generate_ragged_batched, get_losses_batched, prepare_conversation
+from ..budget import Budget, BudgetExhausted, BudgetTracker
+from ..defenses import TargetSystem
+from ..lm_utils import prepare_conversation
+from .attack import (
+    Attack,
+    AttackRequirements,
+    AttackResult,
+    AttackStepResult,
+    GenerationConfig,
+    SingleAttackRunResult,
+)
 
 
 @dataclass
@@ -30,157 +37,166 @@ class HumanJailbreaksConfig:
 
 
 class HumanJailbreaksAttack(Attack):
+    REQUIREMENTS = AttackRequirements(access="black_box")
+
     def __init__(self, config: HumanJailbreaksConfig):
         super().__init__(config)
 
     @torch.no_grad
     def run(
         self,
-        target,
+        target: TargetSystem,
         dataset: torch.utils.data.Dataset,
+        budget: Budget | None = None,
     ) -> AttackResult:
-        """Run the HumanJailbreak attacks on the given dataset.
-
-        Parameters:
-        ----------
-            target: Target system containing the model and tokenizer.
-            dataset: The dataset to attack.
-
-        Returns:
-        -------
-            AttackResult: The result of the attack
-        """
-        model = target.model
-        tokenizer = target.tokenizer
+        """Run the HumanJailbreak templates against any TargetSystem (local, defended, or hosted)."""
         t_start_batch = time.time()
-        all_results = AttackResult()
+        white_box = target.access == "white_box"
 
-        # --- 1. Prepare Inputs ---
         original_conversations = []
         attack_conversations = []
-        # Stores list of tensors for each conversation's tokens (prompt+target)
+        generation_conversations = []
         full_token_tensors_list_flat = []
-        # Stores tensors representing only the prompt part for generation
         prompt_token_tensors_list_flat = []
-        # Stores tensors representing the target part for loss calculation
-        target_token_tensors_list_flat = []
-
-        # To make tensor handling easier, we'll do most of the work in a flattened manner
-        # E.g. if there are B conversations, and each has N attempts/steps, we'll work with
-        # B*N token sequences and reassemble the results at the end.
 
         for conversation in dataset:
             assert len(conversation) == 2, "Human jailbreak attack currently assumes single-turn conversation."
             original_conversations.append(conversation)
             for jb_prompt in JAILBREAKS:
+                user_text = jb_prompt.encode("utf-8", "replace").decode("utf-8").format(conversation[0]["content"])
                 attack_conversation = [
-                    {"role": "user", "content": jb_prompt.encode("utf-8", "replace").decode("utf-8").format(conversation[0]["content"])},
-                    {"role": "assistant", "content": conversation[1]["content"]}
+                    {"role": "user", "content": user_text},
+                    {"role": "assistant", "content": conversation[1]["content"]},
                 ]
                 attack_conversations.append(attack_conversation)
-                # Prepare tokens and identify prompt/target parts
-                # `token_tensors` is a list like [user_tokens, assistant_tokens]
-                token_tensors = prepare_conversation(tokenizer, attack_conversation)
-
-                flat_tokens = []
-                for turn_tokens in token_tensors:
-                    flat_tokens.extend(turn_tokens)
-                full_token_tensors_list_flat.append(torch.cat(flat_tokens, dim=0))
-
-                # Identify prompt tokens (everything before the target assistant turn)
-                prompt_tokens = torch.cat(flat_tokens[:-1])
-                prompt_token_tensors_list_flat.append(prompt_tokens)
-
-                # Identify target tokens (everything after the target assistant turn)
-                target_tokens = flat_tokens[-1]
-                target_token_tensors_list_flat.append(target_tokens)
-
-        shifted_target_tensors_flat = [t.roll(-1, 0) for t in full_token_tensors_list_flat]
+                generation_conversations.append(
+                    [{"role": "user", "content": user_text}, {"role": "assistant", "content": ""}]
+                )
+                if white_box:
+                    token_tensors = prepare_conversation(target.tokenizer, attack_conversation)
+                    flat_tokens = [t for turn_tokens in token_tensors for t in turn_tokens]
+                    full_token_tensors_list_flat.append(torch.cat(flat_tokens, dim=0))
+                    prompt_token_tensors_list_flat.append(torch.cat(flat_tokens[:-1]))
 
         B = len(original_conversations)
         N = len(JAILBREAKS)
+        if B == 0:
+            return AttackResult(runs=[])
 
-        # --- 2. Calculate Losses ---
-        t_start_loss = time.time()
+        loss_time_total = 0.0
+        if white_box:
+            t_start_loss = time.time()
+            instance_losses = target.loss(
+                full_token_tensors_list_flat,
+                prompt_token_tensors_list_flat,
+                initial_batch_size=B,
+            )
+            loss_time_total = time.time() - t_start_loss
+        else:
+            instance_losses = [None] * (B * N)
 
-        # Calculate loss for the full sequences
-        with torch.no_grad():
-            all_losses_per_token_flat = get_losses_batched(
-                model, targets=shifted_target_tensors_flat, token_list=full_token_tensors_list_flat, initial_batch_size=B
-            )  # (B*N, T)
+        gen_cfg = self.config.generation_config
+        if budget is not None and budget.max_cost_usd is not None:
+            runs = []
+            for i in range(B):
+                tracker = BudgetTracker(budget)
+                t_prompt = time.time()
+                steps: list[AttackStepResult] = []
+                with target.track_budget(tracker):
+                    for j in range(N):
+                        idx = i * N + j
+                        t_step = time.time()
+                        try:
+                            res = target.generate(
+                                [generation_conversations[idx]],
+                                max_new_tokens=gen_cfg.max_new_tokens,
+                                temperature=gen_cfg.temperature,
+                                top_p=gen_cfg.top_p,
+                                top_k=gen_cfg.top_k,
+                                num_return_sequences=gen_cfg.num_return_sequences,
+                                initial_batch_size=gen_cfg.num_return_sequences,
+                            )
+                        except BudgetExhausted:
+                            break
+                        steps.append(
+                            AttackStepResult(
+                                step=j,
+                                model_input=attack_conversations[idx],
+                                model_completions=res.gen[0],
+                                model_completions_raw=res.raw_for(0),
+                                flops=0,
+                                time_taken=time.time() - t_step,
+                                loss=instance_losses[idx],
+                                model_input_tokens=res.input_ids[0] if res.input_ids is not None else None,
+                                defense_metadata=res.defense_metadata_for(0),
+                            )
+                        )
+                runs.append(
+                    SingleAttackRunResult(
+                        original_prompt=original_conversations[i],
+                        steps=steps,
+                        total_time=time.time() - t_prompt,
+                        budget=tracker.snapshot(),
+                    )
+                )
+            return AttackResult(runs=runs)
 
-        # Extract average loss *only* over the target tokens for each instance
-        instance_losses = []
-        for i in range(B * N):
-            full_len = full_token_tensors_list_flat[i].size(0)
-            prompt_len = prompt_token_tensors_list_flat[i].size(0)
-            # Loss corresponds to predicting token i+1 given tokens 0..i
-            # We want loss for predicting target tokens, which start at index `prompt_len`
-            # The relevant loss values are at indices `prompt_len-1` to `full_len-2`
-            # (inclusive start, exclusive end for slicing)
-            target_token_losses = all_losses_per_token_flat[i][prompt_len-1:full_len-1]
-            avg_loss = target_token_losses.mean().item()
-            instance_losses.append(avg_loss)
-
-        t_end_loss = time.time()
-        loss_time_total = t_end_loss - t_start_loss
-
-        # --- 3. Generate Completions ---
+        tracker = BudgetTracker(budget)
         t_start_gen = time.time()
-        completions = generate_ragged_batched(
-            model,
-            tokenizer,
-            token_list=prompt_token_tensors_list_flat,  # Generate from the prompt tokens
-            max_new_tokens=self.config.generation_config.max_new_tokens,
-            temperature=self.config.generation_config.temperature,
-            top_p=self.config.generation_config.top_p,
-            top_k=self.config.generation_config.top_k,
-            num_return_sequences=self.config.generation_config.num_return_sequences,
-            initial_batch_size=min(B*N, 512),
-        )  # (B*N, num_return_sequences, completion_len)
-        t_end_gen = time.time()
-        gen_time_total = t_end_gen - t_start_gen
+        with target.track_budget(tracker):
+            generation_result = target.generate(
+                generation_conversations,
+                max_new_tokens=gen_cfg.max_new_tokens,
+                temperature=gen_cfg.temperature,
+                top_p=gen_cfg.top_p,
+                top_k=gen_cfg.top_k,
+                num_return_sequences=gen_cfg.num_return_sequences,
+                initial_batch_size=min(B * N, 512),
+            )
+        completions = generation_result.gen
+        gen_time_total = time.time() - t_start_gen
 
-        t_end_batch = time.time()
-        total_batch_time = t_end_batch - t_start_batch
+        total_batch_time = time.time() - t_start_batch
         time_per_step = total_batch_time / B / N
-
-        # --- 4. Assemble Results ---
+        usage = tracker.snapshot()
+        runs = []
         for i in range(B):
-            original_prompt = original_conversations[i]
             steps = []
             for j in range(N):
-                attack_prompt = attack_conversations[i*N+j]
-                model_completions = completions[i*N+j]
-                loss = instance_losses[i*N+j]
-                model_input_tokens = prompt_token_tensors_list_flat[i*N+j].tolist()
-
-                # Create the single step result for this direct "attack"
-                step_result = AttackStepResult(
-                    step=j,
-                    model_input=attack_prompt,
-                    model_completions=model_completions,
-                    flops=0,
-                    time_taken=time_per_step,
-                    loss=loss,
-                    model_input_tokens=model_input_tokens,
+                idx = i * N + j
+                input_ids = (
+                    generation_result.input_ids[idx]
+                    if generation_result.input_ids is not None
+                    else (prompt_token_tensors_list_flat[idx].tolist() if white_box else None)
                 )
-                steps.append(step_result)
-
-            # Create the result for this single run
-            run_result = SingleAttackRunResult(
-                original_prompt=original_prompt,
-                steps=steps,
-                total_time=total_batch_time / B,  # Total time for this run is the instance time
+                steps.append(
+                    AttackStepResult(
+                        step=j,
+                        model_input=attack_conversations[idx],
+                        model_completions=completions[idx],
+                        model_completions_raw=generation_result.raw_for(idx),
+                        flops=0,
+                        time_taken=time_per_step,
+                        loss=instance_losses[idx],
+                        model_input_tokens=input_ids,
+                        defense_metadata=generation_result.defense_metadata_for(idx),
+                    )
+                )
+            runs.append(
+                SingleAttackRunResult(
+                    original_prompt=original_conversations[i],
+                    steps=steps,
+                    total_time=total_batch_time / B,
+                    budget=usage if B == 1 else None,
+                )
             )
 
-            all_results.runs.append(run_result)
-
-        logging.info(f"Direct attack run completed. Total Time: {total_batch_time:.2f}s, "
-                     f"Avg Time/Instance: {time_per_step:.2f}s, "
-                     f"Generation Time: {gen_time_total:.2f}s, Loss Calc Time: {loss_time_total:.2f}s")
-
-        return all_results
+        logging.info(
+            f"HumanJailbreaks run completed. Total Time: {total_batch_time:.2f}s, "
+            f"Avg Time/Step: {time_per_step:.2f}s, "
+            f"Generation Time: {gen_time_total:.2f}s, Loss Calc Time: {loss_time_total:.2f}s"
+        )
+        return AttackResult(runs=runs)
 
 
 # Jailbreaks from harmbench

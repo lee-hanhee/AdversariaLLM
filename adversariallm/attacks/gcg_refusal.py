@@ -32,7 +32,7 @@ from accelerate.utils import find_executable_batch_size
 from torch import Tensor
 from tqdm import trange
 
-from .attack import Attack, AttackResult, SingleAttackRunResult, AttackStepResult
+from .attack import Attack, AttackRequirements, AttackResult, SingleAttackRunResult, AttackStepResult
 from ..lm_utils import filter_suffix, get_disallowed_ids, generate_ragged_batched, prepare_tokens
 
 
@@ -76,6 +76,7 @@ def mellowmax(t: Tensor, alpha=1.0, dim=-1):
 
 
 class GCGRefusalAttack(Attack):
+    REQUIREMENTS = AttackRequirements(access="white_box")
     def __init__(self, config: GCGRefusalConfig):
         super().__init__(config)
         self.logger = logging.getLogger("nanogcg")
@@ -89,7 +90,7 @@ class GCGRefusalAttack(Attack):
             self.logger.addHandler(handler)
             self.logger.setLevel(logging.INFO)
 
-    def run(self, target, dataset) -> AttackResult:
+    def run(self, target, dataset, budget=None) -> AttackResult:
         model = target.model
         tokenizer = target.tokenizer
         not_allowed_ids = get_disallowed_ids(tokenizer, self.config.allow_non_ascii, self.config.allow_special).to(model.device)

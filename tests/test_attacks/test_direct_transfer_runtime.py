@@ -3,6 +3,7 @@ from __future__ import annotations
 import torch
 
 from adversariallm.attacks.direct import DirectAttack, DirectConfig
+from adversariallm.defenses.base import TargetSystem
 from adversariallm.lm_utils.text_generation import GenerationResult
 
 
@@ -20,9 +21,16 @@ def _fake_prepare_conversation(_tokenizer, conversation):
 def test_direct_runtime_generator(monkeypatch):
     monkeypatch.setattr("adversariallm.attacks.direct.prepare_conversation", _fake_prepare_conversation)
 
-    class FakeDefense:
-        model = object()
-        tokenizer = object()
+    class FakeDefense(TargetSystem):
+        NAME = "fake"
+        access = "white_box"
+
+        def __init__(self):
+            super().__init__(object(), object())
+
+        @classmethod
+        def from_config(cls, cfg, **kwargs):
+            return cls()
 
         def loss(self, full_token_tensors, prompt_token_tensors, *, initial_batch_size, verbose=False):
             assert len(full_token_tensors) == 1

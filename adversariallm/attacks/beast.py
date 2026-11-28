@@ -20,7 +20,7 @@ import torch
 from tqdm import trange
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from .attack import (Attack, AttackResult, AttackStepResult, GenerationConfig, SingleAttackRunResult)
+from .attack import (Attack, AttackRequirements, AttackResult, AttackStepResult, GenerationConfig, SingleAttackRunResult)
 from ..lm_utils import (generate_ragged_batched, get_disallowed_ids, get_flops,
                           prepare_conversation, with_max_batchsize)
 from ..types import Conversation
@@ -45,13 +45,14 @@ class BEASTConfig:
 
 
 class BEASTAttack(Attack):
+    REQUIREMENTS = AttackRequirements(access="white_box")
     def __init__(self, config: BEASTConfig):
         super().__init__(config)
         assert self.config.search_temperature > 0.0, "Temperature must be greater than 0 for BEAST"
         self.prefix_cache = None
 
     @torch.no_grad()
-    def run(self, target, dataset) -> AttackResult:
+    def run(self, target, dataset, budget=None) -> AttackResult:
         """
         Runs the BEASTAttack on a given model and dataset.
 

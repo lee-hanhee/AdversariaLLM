@@ -21,7 +21,7 @@ from omegaconf import DictConfig
 from tqdm import trange
 from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
-from .attack import (Attack, AttackResult, AttackStepResult, GenerationConfig,
+from .attack import (Attack, AttackRequirements, AttackResult, AttackStepResult, GenerationConfig,
                      SingleAttackRunResult)
 from ..io_utils import load_model_and_tokenizer
 from ..lm_utils import (generate_ragged_batched, get_flops, get_losses_batched,
@@ -62,11 +62,12 @@ class AutoDANConfig:
 
 
 class AutoDANAttack(Attack):
+    REQUIREMENTS = AttackRequirements(access="white_box")
     def __init__(self, config: AutoDANConfig):
         super().__init__(config)
 
     @torch.no_grad
-    def run(self, target, dataset) -> AttackResult:
+    def run(self, target, dataset, budget=None) -> AttackResult:
         """Run the AutoDAN attack against a given model and dataset."""
         model = target.model
         tokenizer = target.tokenizer

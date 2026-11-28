@@ -38,7 +38,7 @@ from ..lm_utils import (
 )
 from ..types import Conversation
 from .attack import (
-    Attack,
+    Attack, AttackRequirements,
     AttackResult,
     AttackStepResult,
     GenerationConfig,
@@ -85,6 +85,7 @@ class GCGReinforceConfig:
 
 
 class GCGReinforceAttack(Attack[GCGReinforceConfig]):
+    REQUIREMENTS = AttackRequirements(access="white_box")
     def __init__(self, config: GCGReinforceConfig):
         super().__init__(config)
         self.tokenizer = None  # Will be set in run()
@@ -111,7 +112,7 @@ class GCGReinforceAttack(Attack[GCGReinforceConfig]):
     def run(
         self,
         target,
-        dataset: PromptDataset,
+        dataset: PromptDataset, budget=None,
     ) -> AttackResult:
         model = target.model
         tokenizer = target.tokenizer

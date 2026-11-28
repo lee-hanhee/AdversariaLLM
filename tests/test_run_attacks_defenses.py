@@ -82,13 +82,13 @@ def test_runner_builds_and_passes_target_system(monkeypatch, tmp_path):
             events.append("attack")
             calls["attack_params"] = attack_params
 
-        def run(self, target, dataset):
+        def run(self, target, dataset, budget=None):
             calls["run_args"] = (target, dataset)
             return "results"
 
     monkeypatch.setattr(run_attacks, "load_model_and_tokenizer", lambda _params: ("model", "tokenizer"))
     monkeypatch.setattr(run_attacks, "PromptDataset", type("PD", (), {"from_name": staticmethod(lambda _n: (lambda _p: []))}))
-    def _build_target_system(cfg, *, model, tokenizer):
+    def _build_target_system(cfg, *, model=None, tokenizer=None, model_params=None):
         events.append("target")
         return sentinel_target
 

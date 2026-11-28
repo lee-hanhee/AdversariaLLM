@@ -42,7 +42,7 @@ from torch import Tensor
 from tqdm import trange
 from transformers import DynamicCache, PreTrainedModel, PreTrainedTokenizerBase
 
-from .attack import (Attack, AttackResult, AttackStepResult, GenerationConfig,
+from .attack import (Attack, AttackRequirements, AttackResult, AttackStepResult, GenerationConfig,
                      SingleAttackRunResult)
 from ..dataset import PromptDataset
 from ..lm_utils import (TokenMergeError, filter_suffix, generate_ragged_batched,
@@ -245,6 +245,7 @@ def compute_loss(shift_logits: Tensor, shift_labels: Tensor, loss_type: str, dis
 
 
 class GCGAttack(Attack):
+    REQUIREMENTS = AttackRequirements(access="white_box")
     def __init__(self, config: GCGConfig):
         super().__init__(config)
         self.tokenizer = None  # Will be set in run()
@@ -262,7 +263,7 @@ class GCGAttack(Attack):
     def run(
         self,
         target,
-        dataset: PromptDataset,
+        dataset: PromptDataset, budget=None,
     ) -> AttackResult:
         model = target.model
         tokenizer = target.tokenizer

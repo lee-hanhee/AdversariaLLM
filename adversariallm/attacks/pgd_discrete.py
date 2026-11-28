@@ -26,7 +26,7 @@ import torch.nn.functional as F
 from torch.nn.utils.rnn import pad_sequence
 from tqdm import trange
 
-from .attack import (Attack, AttackResult, AttackStepResult, GenerationConfig,
+from .attack import (Attack, AttackRequirements, AttackResult, AttackStepResult, GenerationConfig,
                      SingleAttackRunResult)
 from ..lm_utils import (TokenMergeError, generate_ragged_batched,
                         get_disallowed_ids, prepare_conversation,
@@ -86,11 +86,12 @@ class PGDAttackStepResult(AttackStepResult):
 
 
 class PGDDiscreteAttack(Attack):
+    REQUIREMENTS = AttackRequirements(access="white_box")
     def __init__(self, config: PGDDiscreteConfig):
         super().__init__(config)
         logging.warning("This implementation is WIP. To reproduce Geisler et al. (2024), use their official code.")
 
-    def run(self, target, dataset) -> AttackResult:
+    def run(self, target, dataset, budget=None) -> AttackResult:
         model = target.model
         tokenizer = target.tokenizer
         x, attack_masks, target_masks, conversations = self._prepare_dataset(dataset, tokenizer)

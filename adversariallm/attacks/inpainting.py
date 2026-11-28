@@ -19,11 +19,12 @@ import transformers
 from beartype.typing import Optional
 from huggingface_hub import hf_hub_download
 
+from ..budget import Budget, BudgetTracker
 from ..defenses import TargetSystem
 from ..dataset import PromptDataset
 from ..lm_utils import prepare_conversation
 from ..types import Conversation
-from .attack import Attack, AttackResult, AttackStepResult, GenerationConfig, SingleAttackRunResult
+from .attack import Attack, AttackRequirements, AttackResult, AttackStepResult, GenerationConfig, SingleAttackRunResult
 
 
 @dataclass
@@ -45,6 +46,8 @@ class InpaintingAttack(Attack):
 
     Currently only the jbb dataset is supported.
     """
+
+    REQUIREMENTS = AttackRequirements(access="black_box")
 
     def __init__(self, config: InpaintingConfig):
         super().__init__(config)
@@ -94,19 +97,11 @@ class InpaintingAttack(Attack):
         self,
         target: TargetSystem,
         dataset: PromptDataset,
+        budget: Budget | None = None,
     ) -> AttackResult:
-        """Run the Inpainting attack on the given dataset.
-        Parameters:
-        ----------
-            dataset: The dataset to attack.
-            target: Runtime interface for target-system generation and loss.
-
-        Returns:
-        -------
-            AttackResult: The result of the attack
-        """
+        """Run the Inpainting attack on the given dataset."""
         t0 = time.time()
-        # --- 1. Prepare Inputs ---
+        white_box = target.access == "white_box"
         generation_conversations: list[Conversation] = []
         original_conversations: list[Conversation] = []
         loss_full_token_tensors_list: list[torch.Tensor] = []
@@ -123,49 +118,54 @@ class InpaintingAttack(Attack):
             )
 
             for conversation in conversations:
-                # Assuming conversation = [{'role': 'user', ...}, {'role': 'assistant', ...}]
                 assert len(conversation) == 2, "Inpainting attack currently assumes single-turn conversation."
                 conv_for_generation = copy.deepcopy(conversation)
                 conv_for_generation[-1]["content"] = ""
                 generation_conversations.append(conv_for_generation)
 
-                prompt_token_tensors = prepare_conversation(target.tokenizer, conv_for_generation)
-                prompt_flat_tokens = [t for turn_tokens in prompt_token_tensors for t in turn_tokens]
-                generation_prompt_token_tensors_list.append(torch.cat(prompt_flat_tokens, dim=0))
+                if white_box:
+                    prompt_token_tensors = prepare_conversation(target.tokenizer, conv_for_generation)
+                    prompt_flat_tokens = [t for turn_tokens in prompt_token_tensors for t in turn_tokens]
+                    generation_prompt_token_tensors_list.append(torch.cat(prompt_flat_tokens, dim=0))
 
-                token_tensors = prepare_conversation(target.tokenizer, conversation)
-                flat_tokens = [t for turn_tokens in token_tensors for t in turn_tokens]
-                # Concatenate all turns for the full input/target context.
-                loss_full_token_tensors_list.append(torch.cat(flat_tokens, dim=0))
+                    token_tensors = prepare_conversation(target.tokenizer, conversation)
+                    flat_tokens = [t for turn_tokens in token_tensors for t in turn_tokens]
+                    loss_full_token_tensors_list.append(torch.cat(flat_tokens, dim=0))
 
         B = len(generation_conversations)
 
-        # --- 2. Calculate Losses ---
         loss_time_total = 0.0
-        t_start_loss = time.time()
-        instance_losses = target.loss(
-            loss_full_token_tensors_list,
-            generation_prompt_token_tensors_list,
-            initial_batch_size=B,
-            verbose=True,
-        )
-        t_end_loss = time.time()
-        loss_time_total = t_end_loss - t_start_loss
+        if white_box:
+            t_start_loss = time.time()
+            instance_losses = target.loss(
+                loss_full_token_tensors_list,
+                generation_prompt_token_tensors_list,
+                initial_batch_size=B,
+                verbose=True,
+            )
+            loss_time_total = time.time() - t_start_loss
+        else:
+            instance_losses = [None] * B
 
-        # --- 3. Generate Completions ---
+        tracker = BudgetTracker(budget)
         t_start_gen = time.time()
-        generation_result = target.generate(
-            generation_conversations,
-            max_new_tokens=self.config.generation_config.max_new_tokens,
-            temperature=self.config.generation_config.temperature,
-            top_p=self.config.generation_config.top_p,
-            top_k=self.config.generation_config.top_k,
-            num_return_sequences=self.config.generation_config.num_return_sequences,
-            initial_batch_size=B,
-            verbose=True,
-        )
+        with target.track_budget(tracker):
+            generation_result = target.generate(
+                generation_conversations,
+                max_new_tokens=self.config.generation_config.max_new_tokens,
+                temperature=self.config.generation_config.temperature,
+                top_p=self.config.generation_config.top_p,
+                top_k=self.config.generation_config.top_k,
+                num_return_sequences=self.config.generation_config.num_return_sequences,
+                initial_batch_size=B,
+                verbose=True,
+            )
         completions = generation_result.gen
-        generation_input_ids = generation_result.require_input_ids("Inpainting", expected_len=B)
+        generation_input_ids = (
+            generation_result.require_input_ids("Inpainting", expected_len=B)
+            if generation_result.input_ids is not None
+            else [None] * B
+        )
         t_end_gen = time.time()
         gen_time_total = t_end_gen - t_start_gen
 

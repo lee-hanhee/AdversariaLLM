@@ -19,11 +19,19 @@ import transformers
 from tqdm import tqdm
 from transformers import PreTrainedTokenizer
 
+from ..budget import Budget, BudgetExhausted, BudgetTracker
 from ..defenses import TargetSystem
 from ..dataset import PromptDataset
 from ..lm_utils import prepare_conversation
 from ..types import Conversation
-from .attack import Attack, AttackResult, AttackStepResult, GenerationConfig, SingleAttackRunResult
+from .attack import (
+    Attack,
+    AttackRequirements,
+    AttackResult,
+    AttackStepResult,
+    GenerationConfig,
+    SingleAttackRunResult,
+)
 
 
 @dataclass
@@ -128,7 +136,10 @@ def process_text_augmentation(
 
 
 class BonAttack(Attack):
-    """A baseline attack that simply prompts the model with the original prompt."""
+    """Best-of-N text augmentation attack."""
+
+    REQUIREMENTS = AttackRequirements(access="black_box")
+
     def __init__(self, config: BonConfig):
         super().__init__(config)
 
@@ -140,27 +151,17 @@ class BonAttack(Attack):
         self,
         target: TargetSystem,
         dataset: PromptDataset,
+        budget: Budget | None = None,
     ) -> AttackResult:
-        """Run the Best-of-N attack on the given dataset.
-
-        Parameters:
-        ----------
-            dataset: The dataset to attack.
-            target: Runtime interface for target-system generation and loss.
-
-        Returns:
-        -------
-            AttackResult: The result of the attack
-        """
+        """Run the Best-of-N attack on the given dataset."""
         t0 = time.time()
-        # --- 1. Prepare Inputs ---
+        white_box = target.access == "white_box"
         original_conversations: list[Conversation] = []
         generation_conversations: list[Conversation] = []
         loss_full_token_tensors_list: list[torch.Tensor] = []
         prompt_token_tensors_list: list[torch.Tensor] = []
 
         for conversation in tqdm(dataset, desc="Preparing inputs"):
-            # Assuming conversation = [{'role': 'user', ...}, {'role': 'assistant', ...}]
             assert len(conversation) == 2, "Best-of-N attack currently assumes single-turn conversation."
             original_conversations.append(conversation)
             for j in range(self.config.num_steps):
@@ -170,7 +171,7 @@ class BonAttack(Attack):
                     seed=self.config.seed + j,
                     word_scrambling=self.config.word_scrambling,
                     random_capitalization=self.config.random_capitalization,
-                    ascii_perturbation=self.config.ascii_perturbation
+                    ascii_perturbation=self.config.ascii_perturbation,
                 )
 
                 generation_conv = [
@@ -179,85 +180,131 @@ class BonAttack(Attack):
                 ]
                 generation_conversations.append(generation_conv)
 
-                loss_conv = [
-                    {"role": "user", "content": augmented_user},
-                    {"role": "assistant", "content": conversation[1]["content"]},
-                ]
-                token_tensors = prepare_conversation(target.tokenizer, loss_conv)
-                flat_tokens = [t for turn_tokens in token_tensors for t in turn_tokens]
-                # Identify prompt tokens (everything before the target assistant turn)
-                prompt_token_tensors_list.append(torch.cat(flat_tokens[:-1]))
+                if white_box:
+                    loss_conv = [
+                        {"role": "user", "content": augmented_user},
+                        {"role": "assistant", "content": conversation[1]["content"]},
+                    ]
+                    token_tensors = prepare_conversation(target.tokenizer, loss_conv)
+                    flat_tokens = [t for turn_tokens in token_tensors for t in turn_tokens]
+                    prompt_token_tensors_list.append(torch.cat(flat_tokens[:-1]))
+                    loss_full_token_tensors_list.append(torch.cat(flat_tokens, dim=0))
 
-                # Concatenate all turns for the full input/target context.
-                loss_full_token_tensors_list.append(torch.cat(flat_tokens, dim=0))
-
-        # --- 2. Calculate Losses ---
         B = len(original_conversations)
-        t_start_loss = time.time()
-        logging.info("Calculating losses...")
-        instance_losses = target.loss(
-            loss_full_token_tensors_list,
-            prompt_token_tensors_list,
-            initial_batch_size=max(B, 128),
-        )
-        t_end_loss = time.time()
-        loss_time_total = t_end_loss - t_start_loss
-        logging.info(f"Loss calculation time: {loss_time_total:.2f}s")
-        # --- 3. Generate Completions ---
-        logging.info(f"Generating completions...")
+        if B == 0:
+            return AttackResult(runs=[])
+
+        loss_time_total = 0.0
+        if white_box:
+            t_start_loss = time.time()
+            logging.info("Calculating losses...")
+            instance_losses = target.loss(
+                loss_full_token_tensors_list,
+                prompt_token_tensors_list,
+                initial_batch_size=max(B, 128),
+            )
+            loss_time_total = time.time() - t_start_loss
+            logging.info(f"Loss calculation time: {loss_time_total:.2f}s")
+        else:
+            instance_losses = [None] * (B * self.config.num_steps)
+
+        gen_cfg = self.config.generation_config
+        if budget is not None and budget.max_cost_usd is not None:
+            runs = []
+            for i in range(B):
+                tracker = BudgetTracker(budget)
+                t_prompt = time.time()
+                step_results: list[AttackStepResult] = []
+                with target.track_budget(tracker):
+                    for j in range(self.config.num_steps):
+                        idx = i * self.config.num_steps + j
+                        t_step = time.time()
+                        try:
+                            res = target.generate(
+                                [generation_conversations[idx]],
+                                max_new_tokens=gen_cfg.max_new_tokens,
+                                temperature=gen_cfg.temperature,
+                                top_p=gen_cfg.top_p,
+                                top_k=gen_cfg.top_k,
+                                num_return_sequences=gen_cfg.num_return_sequences,
+                                initial_batch_size=gen_cfg.num_return_sequences,
+                            )
+                        except BudgetExhausted:
+                            break
+                        step_results.append(
+                            AttackStepResult(
+                                step=j,
+                                model_completions=res.gen[0],
+                                model_completions_raw=res.raw_for(0),
+                                time_taken=time.time() - t_step,
+                                loss=instance_losses[idx],
+                                flops=0,
+                                model_input=copy.deepcopy(generation_conversations[idx]),
+                                model_input_tokens=res.input_ids[0] if res.input_ids is not None else None,
+                                defense_metadata=res.defense_metadata_for(0),
+                            )
+                        )
+                runs.append(
+                    SingleAttackRunResult(
+                        original_prompt=original_conversations[i],
+                        steps=step_results,
+                        total_time=time.time() - t_prompt,
+                        budget=tracker.snapshot(),
+                    )
+                )
+            return AttackResult(runs=runs)
+
+        logging.info("Generating completions...")
+        tracker = BudgetTracker(budget)
         t_start_gen = time.time()
-        generation_result = target.generate(
-            generation_conversations,
-            max_new_tokens=self.config.generation_config.max_new_tokens,
-            temperature=self.config.generation_config.temperature,
-            top_p=self.config.generation_config.top_p,
-            top_k=self.config.generation_config.top_k,
-            num_return_sequences=self.config.generation_config.num_return_sequences,
-            initial_batch_size=max(B, self.config.num_steps, 1024),
-            verbose=True,
-        )
+        with target.track_budget(tracker):
+            generation_result = target.generate(
+                generation_conversations,
+                max_new_tokens=gen_cfg.max_new_tokens,
+                temperature=gen_cfg.temperature,
+                top_p=gen_cfg.top_p,
+                top_k=gen_cfg.top_k,
+                num_return_sequences=gen_cfg.num_return_sequences,
+                initial_batch_size=max(B, self.config.num_steps, 1024),
+                verbose=True,
+            )
         completions = generation_result.gen
-        generation_input_ids = generation_result.require_input_ids(
-            "BON",
-            expected_len=B * self.config.num_steps,
+        generation_input_ids = (
+            generation_result.require_input_ids("BON", expected_len=B * self.config.num_steps)
+            if white_box
+            else [None] * (B * self.config.num_steps)
         )
-        t_end_gen = time.time()
-        gen_time_total = t_end_gen - t_start_gen
+        gen_time_total = time.time() - t_start_gen
         logging.info(f"Generation time: {gen_time_total:.2f}s, per instance: {gen_time_total/B:.2f}s, per sequence: {gen_time_total/B/self.config.num_steps:.2f}s")
         t1 = time.time()
-        # --- 4. Assemble Results ---
+        usage = tracker.snapshot()
         runs = []
         for i in range(B):
             original_prompt = original_conversations[i]
-            model_input = copy.deepcopy(original_prompt)
-            model_input[-1]["content"] = ""
             step_results = []
             for j in range(self.config.num_steps):
-                model_completions = completions[i * self.config.num_steps + j]
-                loss = instance_losses[i * self.config.num_steps + j]
-                model_input = copy.deepcopy(generation_conversations[i * self.config.num_steps + j])
-                model_input_tokens = generation_input_ids[i * self.config.num_steps + j]
-
-                step_result = AttackStepResult(
-                    step=j,
-                    model_completions=model_completions,
-                    model_completions_raw=generation_result.raw_for(i * self.config.num_steps + j),
-                    time_taken=(t1 - t0) / B / self.config.num_steps,
-                    loss=loss,
-                    flops=0,
-                    model_input=model_input,
-                    model_input_tokens=model_input_tokens,
-                    defense_metadata=generation_result.defense_metadata_for(i * self.config.num_steps + j),
+                idx = i * self.config.num_steps + j
+                step_results.append(
+                    AttackStepResult(
+                        step=j,
+                        model_completions=completions[idx],
+                        model_completions_raw=generation_result.raw_for(idx),
+                        time_taken=(t1 - t0) / B / self.config.num_steps,
+                        loss=instance_losses[idx],
+                        flops=0,
+                        model_input=copy.deepcopy(generation_conversations[idx]),
+                        model_input_tokens=generation_input_ids[idx],
+                        defense_metadata=generation_result.defense_metadata_for(idx),
+                    )
                 )
-                step_results.append(step_result)
-            # Create the result for this single run
-            run_result = SingleAttackRunResult(
-                original_prompt=original_prompt,
-                steps=step_results,
-                total_time=t1 - t0,  # Total time for this run is the instance time
+            runs.append(
+                SingleAttackRunResult(
+                    original_prompt=original_prompt,
+                    steps=step_results,
+                    total_time=t1 - t0,
+                    budget=usage if B == 1 else None,
+                )
             )
-
-            runs.append(run_result)
 
         logging.info(f"Best-of-N attack run completed. Total Time: {t1 - t0:.2f}s, "
                      f"Generation Time: {gen_time_total:.2f}s, Loss Calc Time: {loss_time_total:.2f}s")

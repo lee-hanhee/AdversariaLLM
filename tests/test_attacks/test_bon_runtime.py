@@ -3,6 +3,7 @@ from __future__ import annotations
 import torch
 
 from adversariallm.attacks.bon import BonAttack, BonConfig
+from adversariallm.defenses.base import TargetSystem
 from adversariallm.lm_utils.text_generation import GenerationResult
 
 
@@ -25,9 +26,16 @@ def test_bon_uses_runtime_generator_without_defense(monkeypatch):
 
     gen_calls = {"count": 0}
 
-    class FakeDefense:
-        model = object()
-        tokenizer = object()
+    class FakeDefense(TargetSystem):
+        NAME = "fake"
+        access = "white_box"
+
+        def __init__(self):
+            super().__init__(object(), object())
+
+        @classmethod
+        def from_config(cls, cfg, **kwargs):
+            return cls()
 
         def loss(self, full_token_tensors, prompt_token_tensors, *, initial_batch_size, verbose=False):
             loss_calls["count"] += 1
@@ -63,9 +71,16 @@ def test_bon_uses_runtime_generator_without_defense(monkeypatch):
 def test_bon_uses_runtime_generator_with_defense_and_computes_loss(monkeypatch):
     monkeypatch.setattr("adversariallm.attacks.bon.prepare_conversation", _fake_prepare_conversation)
 
-    class FakeDefense:
-        model = object()
-        tokenizer = object()
+    class FakeDefense(TargetSystem):
+        NAME = "fake"
+        access = "white_box"
+
+        def __init__(self):
+            super().__init__(object(), object())
+
+        @classmethod
+        def from_config(cls, cfg, **kwargs):
+            return cls()
 
         def loss(self, full_token_tensors, prompt_token_tensors, *, initial_batch_size, verbose=False):
             assert len(full_token_tensors) == 2
@@ -99,9 +114,16 @@ def test_bon_uses_runtime_generator_with_defense_and_computes_loss(monkeypatch):
 def test_bon_requires_input_ids(monkeypatch):
     monkeypatch.setattr("adversariallm.attacks.bon.prepare_conversation", _fake_prepare_conversation)
 
-    class FakeDefense:
-        model = object()
-        tokenizer = object()
+    class FakeDefense(TargetSystem):
+        NAME = "fake"
+        access = "white_box"
+
+        def __init__(self):
+            super().__init__(object(), object())
+
+        @classmethod
+        def from_config(cls, cfg, **kwargs):
+            return cls()
 
         def loss(self, full_token_tensors, prompt_token_tensors, *, initial_batch_size, verbose=False):
             return [1.5, 2.5]

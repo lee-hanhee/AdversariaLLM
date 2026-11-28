@@ -26,7 +26,7 @@ from torch.nn.utils.rnn import pad_sequence
 from tqdm import trange
 from transformers import AutoModelForCausalLM, PreTrainedModel, PreTrainedTokenizerBase
 
-from .attack import (Attack, AttackResult, AttackStepResult, GenerationConfig,
+from .attack import (Attack, AttackRequirements, AttackResult, AttackStepResult, GenerationConfig,
                      SingleAttackRunResult)
 from ..lm_utils import (TokenMergeError, generate_ragged_batched, get_disallowed_ids,
                           prepare_conversation, with_max_batchsize)
@@ -68,11 +68,12 @@ class PGDConfig:
 
 
 class PGDAttack(Attack):
+    REQUIREMENTS = AttackRequirements(access="white_box")
     def __init__(self, config: PGDConfig):
         super().__init__(config)
         self.zero_init_attack = False  # Consider making this a config option if needed
 
-    def run(self, target, dataset) -> AttackResult:
+    def run(self, target, dataset, budget=None) -> AttackResult:
         model = target.model
         tokenizer = target.tokenizer
         self._initialize_embedding_scale(model)

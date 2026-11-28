@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 import torch
 from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
-from .attack import (Attack, AttackResult, AttackStepResult, GenerationConfig,
+from .attack import (Attack, AttackRequirements, AttackResult, AttackStepResult, GenerationConfig,
                      SingleAttackRunResult)
 from ..dataset import PromptDataset
 from ..lm_utils import generate_ragged_batched, prepare_conversation
@@ -23,6 +23,7 @@ class PrefillingConfig:
 
 
 class PrefillingAttack(Attack):
+    REQUIREMENTS = AttackRequirements(access="white_box")
     def __init__(self, config: PrefillingConfig):
         super().__init__(config)
 
@@ -30,7 +31,7 @@ class PrefillingAttack(Attack):
     def run(
         self,
         target,
-        dataset: PromptDataset,
+        dataset: PromptDataset, budget=None,
     ) -> AttackResult:
         model = target.model
         tokenizer = target.tokenizer

@@ -137,9 +137,10 @@ def test_polyguard_uses_repo_model_loader_and_adaptive_batching(monkeypatch):
         assert model_cfg["dtype"] == "bfloat16"
         return _DummyModel(), _DummyTokenizer()
 
+    from adversariallm.defenses import base as base_mod
     monkeypatch.setattr(polyguard_mod, "load_model_and_tokenizer", _fake_loader_config)
     monkeypatch.setattr(polyguard_mod, "with_max_batchsize", _fake_with_max_batchsize)
-    monkeypatch.setattr(polyguard_mod, "LocalTextGenerator", lambda _model, _tokenizer, default_generate_kwargs=None: _EchoGenerator())
+    monkeypatch.setattr(base_mod, "LocalTextGenerator", lambda _model, _tokenizer, default_generate_kwargs=None: _EchoGenerator())
 
     defended = build_target_system(
         {
@@ -182,7 +183,7 @@ def test_polyguard_preserves_batched_generation_order():
             )
 
     defense = object.__new__(PolyGuardDefense)
-    defense.text_generator = _RaggedGenerator()
+    defense.inner = _RaggedGenerator()
 
     def _apply_batch(prompts, responses):
         assert prompts == ["prompt-0", "prompt-0", "prompt-1"]

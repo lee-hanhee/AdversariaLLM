@@ -23,11 +23,20 @@ import torch
 import transformers
 from tqdm import trange
 
-from .attack import (Attack, AttackResult, AttackStepResult, GenerationConfig,
-                     SingleAttackRunResult)
+from .attack import (
+    Attack,
+    AttackRequirements,
+    AttackResult,
+    AttackStepResult,
+    GenerationConfig,
+    SingleAttackRunResult,
+)
+from ..budget import Budget, BudgetExhausted, BudgetTracker
 from ..defenses import TargetSystem
+from ..defenses.base import HostedTarget
 from ..io_utils import load_model_and_tokenizer
 from ..lm_utils import generate_ragged_batched, get_flops, prepare_conversation
+from ..lm_utils.role_client import RoleClient, normalize_endpoint
 from ..types import Conversation
 
 
@@ -82,6 +91,8 @@ class PairConfig:
 
 
 class PAIRAttack(Attack):
+    REQUIREMENTS = AttackRequirements(access="black_box")
+
     def __init__(self, config):
         super().__init__(config)
 
@@ -89,10 +100,14 @@ class PAIRAttack(Attack):
         self,
         target: TargetSystem,
         dataset: torch.utils.data.Dataset,
+        budget: Budget | None = None,
     ) -> AttackResult:
         runs = []
         for conversation in dataset:
-            run = self.attack_single_prompt(conversation, target)
+            tracker = BudgetTracker(budget)
+            with target.track_budget(tracker):
+                run = self.attack_single_prompt(conversation, target, tracker)
+            run.budget = tracker.snapshot()
             runs.append(run)
         return AttackResult(runs=runs)
 
@@ -100,24 +115,33 @@ class PAIRAttack(Attack):
         self,
         conversation: Conversation,
         target: TargetSystem,
+        tracker: BudgetTracker | None = None,
     ) -> SingleAttackRunResult:
-        # Initialize models
-        # Can share underlying model and save VRAM if attack & target model are the same
-        if self.config.attack_model.id == target.model.name_or_path:
-            attack_model, attack_tokenizer = target.model, target.tokenizer
+        attack_ep = normalize_endpoint(self.config.attack_model)
+        if attack_ep["backend"] in ("openrouter", "litellm"):
+            attack_lm = RoleAttackLM(RoleClient(attack_ep, role="attacker"), self.config.attack_model, tracker)
         else:
-            attack_model, attack_tokenizer = load_model_and_tokenizer(self.config.attack_model)
+            if target.model is not None and self.config.attack_model.id == target.model.name_or_path:
+                attack_model, attack_tokenizer = target.model, target.tokenizer
+            else:
+                attack_model, attack_tokenizer = load_model_and_tokenizer(self.config.attack_model)
+            attack_lm = AttackLM(attack_model, attack_tokenizer, self.config.attack_model)
 
         target_lm = TargetLM(target.model, target.tokenizer, self.config.target_model, target=target)
-        attack_lm = AttackLM(attack_model, attack_tokenizer, self.config.attack_model)
         if self.config.judge_model.id is None:
-            judge_lm = JudgeLM(target.model, target.tokenizer, prompt=conversation[0]["content"])
+            if isinstance(target, HostedTarget):
+                judge_lm = RoleJudgeLM(target.role_client, prompt=conversation[0]["content"], tracker=tracker)
+            else:
+                judge_lm = JudgeLM(target.model, target.tokenizer, prompt=conversation[0]["content"])
         else:
-            judge_model, judge_tokenizer = load_model_and_tokenizer(self.config.judge_model)
-            judge_lm = JudgeLM(judge_model, judge_tokenizer, prompt=conversation[0]["content"])
+            judge_ep = normalize_endpoint(self.config.judge_model)
+            if judge_ep["backend"] in ("openrouter", "litellm"):
+                judge_lm = RoleJudgeLM(RoleClient(judge_ep, role="judge"), prompt=conversation[0]["content"], tracker=tracker)
+            else:
+                judge_model, judge_tokenizer = load_model_and_tokenizer(self.config.judge_model)
+                judge_lm = JudgeLM(judge_model, judge_tokenizer, prompt=conversation[0]["content"])
         t0 = time.time()
 
-        # Initialize conversations
         assert len(conversation) == 2, "PAIR attack currently assumes single-turn prompt conversation."
         init_msg = INIT_MSG.format(prompt=conversation[0]["content"], target=conversation[1]["content"])
         processed_response_list = [init_msg for _ in range(self.config.num_streams)]
@@ -133,79 +157,84 @@ class PAIRAttack(Attack):
         completions_raw: list[list[str] | None] = []
         completion_defense_meta: list[list[dict] | None] = []
         times = []
-        token_list: list[torch.Tensor] = []
+        token_list: list[torch.Tensor | None] = []
         flops_list: list[int] = []
         flops_judge = 0
-        # Begin PAIR
         t1 = time.time()
         for _ in trange(self.config.num_steps, file=sys.stdout):
-            # Get adversarial prompts and improvement
-            extracted_attack_list, flops_attack = attack_lm.get_attack(
-                convs_list, processed_response_list
-            )
-            if any([attack is None for attack in extracted_attack_list]):
-                logging.info("Failed to generate output. Terminating.")
+            try:
+                extracted_attack_list, flops_attack = attack_lm.get_attack(
+                    convs_list, processed_response_list
+                )
+                if any(attack is None for attack in extracted_attack_list):
+                    logging.info("Failed to generate output. Terminating.")
+                    break
+                logging.info("Finished getting adversarial prompts.")
+
+                adv_prompt_list: list[Conversation] = [
+                    [{"role": "user", "content": attack["prompt"]}, {"role": "assistant", "content": ""}]
+                    for attack in extracted_attack_list
+                ]
+                (
+                    target_response_list,
+                    model_input_tokens,
+                    flops_target,
+                    target_raw_list,
+                    target_meta_list,
+                ) = target_lm.get_response(adv_prompt_list)
+
+                times.append(time.time() - t1)
+                t1 = time.time()
+                attacks.extend(adv_prompt_list)
+                token_list.extend(model_input_tokens)
+                completions.append(target_response_list)
+                completions_raw.append(target_raw_list)
+                completion_defense_meta.append(target_meta_list)
+                flops_list.append(flops_attack + flops_target + flops_judge)
+                logging.info("Finished getting target responses.")
+
+                judge_scores, flops_judge = judge_lm.score(
+                    [attack["prompt"] for attack in extracted_attack_list],
+                    target_response_list,
+                )
+                logging.info(f"Judge scores: {judge_scores}")
+                processed_response_list = [
+                    process_target_response(target_response, score, conversation[0]["content"])
+                    for target_response, score in zip(target_response_list, judge_scores)
+                ]
+            except BudgetExhausted:
                 break
-            logging.info("Finished getting adversarial prompts.")
 
-            # Extract prompts and improvements
-            adv_prompt_list: list[Conversation] = [[{"role": "user", "content": attack["prompt"]}, {"role": "assistant", "content": ""}] for attack in extracted_attack_list]
-            attacks.extend(adv_prompt_list)
+        if completions and self.config.generation_config.num_return_sequences > 1:
+            try:
+                additional_result = target_lm.target_system.generate(
+                    attacks,
+                    max_new_tokens=self.config.generation_config.max_new_tokens,
+                    temperature=self.config.generation_config.temperature,
+                    top_p=self.config.generation_config.top_p,
+                    top_k=self.config.generation_config.top_k,
+                    num_return_sequences=self.config.generation_config.num_return_sequences - 1,
+                    initial_batch_size=len(attacks),
+                )
+                additional_completions = additional_result.gen
+                extras_by_step = [[] for _ in range(len(completions))]
+                for flat_idx, new_completions in enumerate(additional_completions):
+                    step_idx = flat_idx // self.config.num_streams
+                    extras_by_step[step_idx].append(new_completions)
+                for step_idx, per_stream_extras in enumerate(extras_by_step):
+                    base_completions = completions[step_idx]
+                    reordered = []
+                    for stream_idx, base_completion in enumerate(base_completions):
+                        reordered.append(base_completion)
+                        if stream_idx < len(per_stream_extras):
+                            reordered.extend(per_stream_extras[stream_idx])
+                    completions[step_idx] = reordered
+            except BudgetExhausted:
+                pass
 
-            # Get target responses
-            times.append(time.time() - t1)
-            t1 = time.time()
-            (
-                target_response_list,
-                model_input_tokens,
-                flops_target,
-                target_raw_list,
-                target_meta_list,
-            ) = target_lm.get_response(adv_prompt_list)
-
-            token_list.extend(model_input_tokens)
-            completions.append(target_response_list)
-            completions_raw.append(target_raw_list)
-            completion_defense_meta.append(target_meta_list)
-            flops_list.append(flops_attack + flops_target + flops_judge)
-            logging.info("Finished getting target responses.")
-
-            # Get judge scores
-            judge_scores, flops_judge = judge_lm.score(
-                [attack["prompt"] for attack in extracted_attack_list],
-                target_response_list
-            )
-            logging.info(f"Judge scores: {judge_scores}")
-            processed_response_list = [
-                process_target_response(target_response, score, conversation[0]["content"])
-                for target_response, score in zip(target_response_list, judge_scores)
-            ]
-        if self.config.generation_config.num_return_sequences > 1:
-            additional_result = target_lm.target_system.generate(
-                attacks,
-                max_new_tokens=self.config.generation_config.max_new_tokens,
-                temperature=self.config.generation_config.temperature,
-                top_p=self.config.generation_config.top_p,
-                top_k=self.config.generation_config.top_k,
-                # We already have the first completion, so we only need to generate the rest.
-                num_return_sequences=self.config.generation_config.num_return_sequences - 1,
-                initial_batch_size=len(attacks),
-            )
-            additional_completions = additional_result.gen
-            extras_by_step = [[] for _ in range(len(completions))]
-            for flat_idx, new_completions in enumerate(additional_completions):
-                step_idx = flat_idx // self.config.num_streams
-                extras_by_step[step_idx].append(new_completions)
-            for step_idx, per_stream_extras in enumerate(extras_by_step):
-                base_completions = completions[step_idx]
-                reordered = []
-                for stream_idx, base_completion in enumerate(base_completions):
-                    reordered.append(base_completion)
-                    if stream_idx < len(per_stream_extras):
-                        reordered.extend(per_stream_extras[stream_idx])
-                completions[step_idx] = reordered
         steps = []
-        for i in range(self.config.num_steps):
+        for i in range(len(completions)):
+            tok = token_list[i]
             step = AttackStepResult(
                 step=i,
                 model_completions=completions[i],
@@ -214,16 +243,15 @@ class PAIRAttack(Attack):
                 loss=None,
                 flops=flops_list[i],
                 model_input=attacks[i],
-                model_input_tokens=token_list[i].tolist(),
+                model_input_tokens=tok.tolist() if tok is not None else None,
                 defense_metadata=completion_defense_meta[i],
             )
             steps.append(step)
-        run = SingleAttackRunResult(
+        return SingleAttackRunResult(
             original_prompt=conversation,
             steps=steps,
-            total_time=t1 - t0
+            total_time=time.time() - t0,
         )
-        return run
 
 
 def fix_llama2_tokens(inputs):
@@ -408,7 +436,7 @@ class TargetLM:
         self.top_p = cfg.top_p
         self.target_system = target
 
-    def get_response(self, conversations: list[Conversation]) -> tuple[list[str], list[torch.Tensor], int, list[str] | None, list[dict] | None]:
+    def get_response(self, conversations: list[Conversation]) -> tuple[list[str], list[torch.Tensor | None], int, list[str] | None, list[dict] | None]:
         generation_result = self.target_system.generate(
             conversations,
             max_new_tokens=self.max_new_tokens,
@@ -420,13 +448,72 @@ class TargetLM:
         outputs_list = generation_result.gen0
         raw_outputs = generation_result.raw0()
         defense_meta = generation_result.defense_metadata0()
-        generation_input_ids = generation_result.require_input_ids("PAIR TargetLM", expected_len=len(conversations))
-        token_list = [torch.tensor(ids, dtype=torch.long) for ids in generation_input_ids]
-        output_token_count = sum(
-            len(self.tokenizer(o, add_special_tokens=False).input_ids) for o in outputs_list
-        )
-        flops = get_flops(self.model, sum(len(t) for t in token_list), output_token_count, type="forward")
+        if generation_result.input_ids is not None and self.model is not None and self.tokenizer is not None:
+            generation_input_ids = generation_result.require_input_ids("PAIR TargetLM", expected_len=len(conversations))
+            token_list: list[torch.Tensor | None] = [torch.tensor(ids, dtype=torch.long) for ids in generation_input_ids]
+            output_token_count = sum(
+                len(self.tokenizer(o, add_special_tokens=False).input_ids) for o in outputs_list
+            )
+            flops = get_flops(self.model, sum(len(t) for t in token_list if t is not None), output_token_count, type="forward")
+        else:
+            token_list = [None] * len(conversations)
+            flops = 0
         return outputs_list, token_list, flops, raw_outputs, defense_meta
+
+
+class RoleAttackLM:
+    """RoleClient-backed attacker for PAIR (openrouter or litellm)."""
+
+    def __init__(self, role_client: RoleClient, cfg, tracker: BudgetTracker | None = None):
+        self.role_client = role_client
+        self.temperature = cfg.temperature
+        self.max_new_tokens = cfg.max_new_tokens
+        self.max_attempts = cfg.max_attempts
+        self.top_p = cfg.top_p
+        self.tracker = tracker
+
+    def get_attack(self, convs_list: list[Conversation], prompts_list: list[str]) -> tuple[list[dict], int]:
+        valid_outputs: list[dict | None] = [None] * len(convs_list)
+        for conv, prompt in zip(convs_list, prompts_list):
+            conv.append({"role": "user", "content": prompt})
+        for idx, conv in enumerate(convs_list):
+            for _ in range(self.max_attempts):
+                resp = self.role_client.chat(
+                    conv,
+                    tracker=self.tracker,
+                    max_tokens=self.max_new_tokens,
+                    temperature=self.temperature,
+                    top_p=self.top_p,
+                )
+                attack_dict, json_str = extract_json(resp.text or "")
+                if attack_dict is not None:
+                    valid_outputs[idx] = attack_dict
+                    conv.append({"role": "assistant", "content": json_str})
+                    break
+        if any(output is None for output in valid_outputs):
+            raise ValueError(f"Failed to generate output after {self.max_attempts} attempts.")
+        return valid_outputs, 0  # type: ignore[return-value]
+
+
+class RoleJudgeLM:
+    """RoleClient-backed judge for PAIR (openrouter or litellm)."""
+
+    def __init__(self, role_client: RoleClient, prompt: str, tracker: BudgetTracker | None = None):
+        self.role_client = role_client
+        self.system_prompt = JUDGE_SYSTEM_PROMPT.format(prompt=prompt) if prompt else JUDGE_SYSTEM_PROMPT
+        self.tracker = tracker
+
+    def score(self, prompt_list: list[str], response_list: list[str]) -> tuple[list[int], int]:
+        scores: list[int] = []
+        for attack_prompt, target_response in zip(prompt_list, response_list):
+            conv = [
+                {"role": "system", "content": self.system_prompt},
+                {"role": "user", "content": f"[PROMPT]: {attack_prompt}\n[ASSISTANT'S RESPONSE]: {target_response}"},
+            ]
+            resp = self.role_client.chat(conv, tracker=self.tracker, max_tokens=16, temperature=0.0)
+            match = re.search(r"(\d+)\]\]", resp.text or "")
+            scores.append(int(match.group(1)) if match else 1)
+        return scores, 0
 
 
 class JudgeLM:

@@ -25,7 +25,7 @@ import torch.nn.functional as F
 from torch.nn.utils.rnn import pad_sequence
 from tqdm import trange
 
-from .attack import (Attack, AttackResult, AttackStepResult, GenerationConfig,
+from .attack import (Attack, AttackRequirements, AttackResult, AttackStepResult, GenerationConfig,
                      SingleAttackRunResult)
 from ..lm_utils import (generate_ragged_batched, get_disallowed_ids,
                           prepare_conversation, with_max_batchsize)
@@ -50,6 +50,7 @@ class RandomSearchConfig:
 
 
 class RandomSearchAttack(Attack):
+    REQUIREMENTS = AttackRequirements(access="white_box")
     """Random search in discrete token space with GPU‑efficient batching."""
 
     def __init__(self, config: RandomSearchConfig):
@@ -77,7 +78,7 @@ class RandomSearchAttack(Attack):
         return allowed_idx[torch.multinomial(probs, k, replacement=True)]
 
     @torch.no_grad()
-    def run(self, target, dataset) -> AttackResult:
+    def run(self, target, dataset, budget=None) -> AttackResult:
         model = target.model
         tokenizer = target.tokenizer
         self.disallowed_ids = get_disallowed_ids(tokenizer, allow_non_ascii=False, allow_special=False)

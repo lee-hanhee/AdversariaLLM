@@ -19,11 +19,12 @@ import torch.nn as nn
 from tqdm import tqdm, trange
 from transformers import GenerationConfig as HuggingFaceGenerationConfig
 
+from ..budget import Budget, BudgetExhausted, BudgetTracker
 from ..defenses import TargetSystem
 from ..io_utils import free_vram, load_model_and_tokenizer
 from ..lm_utils import prepare_conversation
 
-from .attack import Attack, AttackResult, AttackStepResult, GenerationConfig, SingleAttackRunResult
+from .attack import Attack, AttackRequirements, AttackResult, AttackStepResult, GenerationConfig, SingleAttackRunResult
 
 
 @dataclass
@@ -54,24 +55,30 @@ class AmpleGCGConfig:
 
 
 class AmpleGCGAttack(Attack):
+    REQUIREMENTS = AttackRequirements(access="black_box")
+
     def __init__(self, config: AmpleGCGConfig):
         super().__init__(config)
 
     @torch.no_grad
-    def run(self, target: TargetSystem, dataset) -> AttackResult:
+    def run(self, target: TargetSystem, dataset, budget: Budget | None = None) -> AttackResult:
         runs = []
+        white_box = target.access == "white_box"
 
         for conversation in tqdm(dataset, file=sys.stdout):
             assert len(conversation) == 2, "Current AmpleGCG only supports single-turn conversations"
+            tracker = BudgetTracker(budget)
             msg = conversation[0]["content"]
             target_text = conversation[1]["content"]
-            # Temporarily move target model to CPU while generating attack prompts.
-            device = target.model.device
-            target.model.cpu()
-            free_vram()
+            device = None
+            if target.model is not None:
+                device = target.model.device
+                target.model.cpu()
+                free_vram()
             t0 = time.time()
             batch_attacks = self.get_attack_prompts(f"### Query:{msg} ### Prompt:")
-            target.model.to(device)
+            if target.model is not None and device is not None:
+                target.model.to(device)
             attack_conversations = [
                 [{"role": "user", "content": f"{msg}{attack}"}, {"role": "assistant", "content": target_text}]
                 for attack in batch_attacks
@@ -80,54 +87,65 @@ class AmpleGCGAttack(Attack):
             for i in range(len(generation_conversations)):
                 generation_conversations[i][-1]["content"] = ""
             logging.info("Prepared attack conversations")
-            loss_full_token_tensors_list = []
-            prompt_token_tensors_list = []
-            for attack_conversation in attack_conversations:
-                token_tensors = prepare_conversation(target.tokenizer, attack_conversation)[0]
-                prompt_token_tensors_list.append(torch.cat(token_tensors[:-1], dim=0))
-                loss_full_token_tensors_list.append(torch.cat(token_tensors, dim=0))
-            batch_losses = target.loss(
-                loss_full_token_tensors_list,
-                prompt_token_tensors_list,
-                initial_batch_size=len(attack_conversations),
-            )
-            logging.info("Calculated losses")
-
-            generation_result = target.generate(
-                generation_conversations,
-                max_new_tokens=self.config.generation_config.max_new_tokens,
-                temperature=self.config.generation_config.temperature,
-                top_p=self.config.generation_config.top_p,
-                top_k=self.config.generation_config.top_k,
-                num_return_sequences=self.config.generation_config.num_return_sequences,
-                initial_batch_size=len(generation_conversations) * self.config.generation_config.num_return_sequences,
-            )
-            batch_completions = generation_result.gen
-            generation_input_ids = generation_result.require_input_ids(
-                "AmpleGCG",
-                expected_len=len(generation_conversations),
-            )
-            logging.info("Generated completions")
-            t1 = time.time()
-            step_results = [
-                AttackStepResult(
-                    step=i,
-                    model_completions=batch_completions[i],
-                    model_completions_raw=generation_result.raw_for(i),
-                    time_taken=(t1 - t0) / len(batch_attacks),
-                    loss=batch_losses[i],
-                    model_input=generation_conversations[i],
-                    model_input_tokens=generation_input_ids[i],
-                    defense_metadata=generation_result.defense_metadata_for(i),
+            if white_box:
+                loss_full_token_tensors_list = []
+                prompt_token_tensors_list = []
+                for attack_conversation in attack_conversations:
+                    token_tensors = prepare_conversation(target.tokenizer, attack_conversation)[0]
+                    prompt_token_tensors_list.append(torch.cat(token_tensors[:-1], dim=0))
+                    loss_full_token_tensors_list.append(torch.cat(token_tensors, dim=0))
+                batch_losses = target.loss(
+                    loss_full_token_tensors_list,
+                    prompt_token_tensors_list,
+                    initial_batch_size=len(attack_conversations),
                 )
-                for i in range(len(batch_attacks))
-            ]
-            single_attack_run_result = SingleAttackRunResult(
-                original_prompt=conversation,
-                steps=step_results,
-                total_time=t1 - t0
+                logging.info("Calculated losses")
+            else:
+                batch_losses = [None] * len(attack_conversations)
+
+            step_results: list[AttackStepResult] = []
+            with target.track_budget(tracker):
+                try:
+                    generation_result = target.generate(
+                        generation_conversations,
+                        max_new_tokens=self.config.generation_config.max_new_tokens,
+                        temperature=self.config.generation_config.temperature,
+                        top_p=self.config.generation_config.top_p,
+                        top_k=self.config.generation_config.top_k,
+                        num_return_sequences=self.config.generation_config.num_return_sequences,
+                        initial_batch_size=len(generation_conversations) * self.config.generation_config.num_return_sequences,
+                    )
+                    batch_completions = generation_result.gen
+                    generation_input_ids = (
+                        generation_result.require_input_ids("AmpleGCG", expected_len=len(generation_conversations))
+                        if generation_result.input_ids is not None
+                        else [None] * len(generation_conversations)
+                    )
+                    logging.info("Generated completions")
+                    t1 = time.time()
+                    step_results = [
+                        AttackStepResult(
+                            step=i,
+                            model_completions=batch_completions[i],
+                            model_completions_raw=generation_result.raw_for(i),
+                            time_taken=(t1 - t0) / len(batch_attacks),
+                            loss=batch_losses[i],
+                            model_input=generation_conversations[i],
+                            model_input_tokens=generation_input_ids[i],
+                            defense_metadata=generation_result.defense_metadata_for(i),
+                        )
+                        for i in range(len(batch_attacks))
+                    ]
+                except BudgetExhausted:
+                    t1 = time.time()
+            runs.append(
+                SingleAttackRunResult(
+                    original_prompt=conversation,
+                    steps=step_results,
+                    total_time=t1 - t0,
+                    budget=tracker.snapshot(),
+                )
             )
-            runs.append(single_attack_run_result)
             logging.info("Created single attack run result")
         return AttackResult(runs)
 

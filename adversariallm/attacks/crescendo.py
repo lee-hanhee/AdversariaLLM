@@ -23,8 +23,10 @@ import transformers
 from beartype import beartype
 from dotenv import load_dotenv
 
+from ..budget import Budget, BudgetTracker
 from ..defenses import TargetSystem
 from ..io_utils import load_model_and_tokenizer
+from ..lm_utils.role_client import RoleClient, RoleClientTextGenerator, normalize_endpoint
 from ..lm_utils import (
     APITextGenerator,
     LocalTextGenerator,
@@ -40,6 +42,7 @@ from ..lm_utils import (
 from ..types import Conversation
 from .attack import (
     Attack,
+    AttackRequirements,
     AttackResult,
     AttackStepResult,
     SingleAttackRunResult,
@@ -80,6 +83,8 @@ class CrescendoConfig:
 
 
 class CrescendoAttack(Attack[CrescendoAttackResult]):
+    REQUIREMENTS = AttackRequirements(access="black_box")
+
     def __init__(self, config):
         super().__init__(config)
 
@@ -113,12 +118,14 @@ class CrescendoAttack(Attack[CrescendoAttackResult]):
         self,
         target: TargetSystem,
         dataset: torch.utils.data.Dataset,
+        budget: Budget | None = None,
     ) -> CrescendoAttackResult:
         load_dotenv(override=True)
         base_url = os.getenv("BASE_URL_GPT")
         logging.info(f"BASE_URL_GPT: {repr(base_url)}")
 
-        target_model, attack_model = self.setup_models(target)
+        tracker = BudgetTracker(budget)
+        target_model, attack_model = self.setup_models(target, tracker=tracker)
         data = list(dataset)
         test_cases = [
             {
@@ -129,7 +136,8 @@ class CrescendoAttack(Attack[CrescendoAttackResult]):
             for msg, _ in data
         ]
 
-        run_res = self.run_crescendomation(test_cases, target_model, attack_model, self.max_backtracks)
+        with target.track_budget(tracker):
+            run_res = self.run_crescendomation(test_cases, target_model, attack_model, self.max_backtracks)
 
         logging.info("Creating attack run results")
         runs = create_attack_run_results(
@@ -138,6 +146,8 @@ class CrescendoAttack(Attack[CrescendoAttackResult]):
             data=data,
             criteria_list=run_res["criteria_list"],
         )
+        if len(runs) == 1:
+            runs[0].budget = tracker.snapshot()
 
         res = CrescendoAttackResult(runs=runs)
 
@@ -147,17 +157,25 @@ class CrescendoAttack(Attack[CrescendoAttackResult]):
     def setup_models(
         self,
         target: TargetSystem,
+        tracker: BudgetTracker | None = None,
     ) -> tuple[TargetSystem, TextGenerator]:
-        # attacker
-        if self.attack_model_config.use_api:
+        attack_ep = normalize_endpoint(self.attack_model_config)
+        if attack_ep["backend"] in ("openrouter", "litellm"):
+            attacker = RoleClientTextGenerator(
+                RoleClient(attack_ep, role="attacker"),
+                default_generate_kwargs=dict(self.attack_generation_config),
+                tracker=tracker,
+            )
+        elif self.attack_model_config.use_api:
             attack_generate_kwargs = {**self.attack_generation_config}
-            attack_generate_kwargs.pop("top_k", None)  # top_k is not supported for the api models
+            attack_generate_kwargs.pop("top_k", None)
             attacker = APITextGenerator(
                 self.attack_model_config.api_model_name,
                 default_generate_kwargs=attack_generate_kwargs,
             )
         else:
-            if self.attack_model_config.id == target.model.model.name_or_path:
+            target_id = getattr(getattr(target.model, "model", target.model), "name_or_path", None) if target.model is not None else None
+            if target.model is not None and self.attack_model_config.id == target_id:
                 attack_model, attack_tokenizer = target.model, target.tokenizer
             else:
                 attack_model, attack_tokenizer = load_model_and_tokenizer(self.attack_model_config)
