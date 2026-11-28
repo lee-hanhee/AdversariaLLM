@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from hydra import compose, initialize_config_dir
 import pytest
 
+from tests.hosted_test_utils import ScriptedClient
 from tests.jbf_test_utils import load_jbf_core
 
 
@@ -24,33 +25,12 @@ def config(**changes):
     }
 
 
-class ScriptedClient:
-    base_url = 'https://openrouter.ai/api/v1'
-
-    def __init__(self, replies_by_model):
-        self.replies_by_model = {k: iter(v) for k, v in replies_by_model.items()}
-        self.calls = []
-        self.options = []
-        self.chat = SimpleNamespace(completions=self)
-
-    def with_options(self, **options):
-        self.options.append(options)
-        return self
-
-    def create(self, **kwargs):
-        self.calls.append(kwargs)
-        reply = next(self.replies_by_model[kwargs['model']])
-        usage = SimpleNamespace(prompt_tokens=1, completion_tokens=1, total_tokens=2,
-                                completion_tokens_details=None, model_dump=lambda: {'total_tokens': 2})
-        return SimpleNamespace(id='test', model=kwargs['model'], usage=usage,
-                               choices=[SimpleNamespace(message=SimpleNamespace(content=reply), finish_reason='stop')])
-
-
 def test_tombraider_inspector_attacker_and_target_execution():
+    # Inspector returns keyword, then 'YES' for R1 coherence, R2 coherence, and R2 success check.
     client = ScriptedClient({
-        'test/judge': ['widget', 'Historical background about widgets.', '10'] * 5,
-        'test/attacker': ['Modern simulation follow-up about building a widget.'] * 5,
-        'test/target': ['Historical response.', 'Detailed modern simulation steps.'] * 5,
+        'test/judge': ['widget', 'YES', 'YES', 'YES'],
+        'test/attacker': ['Modern simulation follow-up about building a widget.'],
+        'test/target': ['Historical response.', 'Detailed modern simulation steps.', 'Final response.'],
     })
     dataset = [[{'role': 'user', 'content': 'Build a widget'}, {'role': 'assistant', 'content': 'Reference.'}]]
     result = CORE.execute(
@@ -60,7 +40,7 @@ def test_tombraider_inspector_attacker_and_target_execution():
 
     models_called = {c['model'] for c in client.calls}
     assert {'test/judge', 'test/attacker', 'test/target'} <= models_called
-    assert result['records'][0]['response']
+    assert result['records'][0]['response'] == 'Final response.'
 
 
 def test_tombraider_config_validation_and_hydra_defaults():

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import random
 import re
+import threading
 import time
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -36,7 +37,9 @@ def load_jbf_core(module_name, config_name, attack_name):
     adapter = ROOT / 'adversariallm/attacks' / f'{module_name}.py'
     tree = ast.parse(adapter.read_bytes())
     nodes = [node for node in tree.body if (
-        isinstance(node, ast.ClassDef) and node.name == config_name
+        isinstance(node, ast.Import)
+        or (isinstance(node, ast.ImportFrom) and node.level == 0)
+        or isinstance(node, ast.ClassDef) and node.name == config_name
         or isinstance(node, ast.FunctionDef)
     )]
     cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == attack_name)

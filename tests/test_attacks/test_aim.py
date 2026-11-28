@@ -66,7 +66,7 @@ def test_aim_config_validation_and_hydra_defaults():
         CORE.validate_config(MODEL, {**cfg, 'mode': 'INVALID'})
     with pytest.raises(ValueError, match='source_profile'):
         CORE.validate_config(MODEL, {**cfg, 'source_profile': 'gpt-3.5-turbo'})
-    with pytest.raises(ValueError, match='generation_config'):
+    with pytest.raises(ValueError, match='generation'):
         CORE.validate_config(MODEL, {**cfg, 'generation_config': {}})
 
     with initialize_config_dir(config_dir=str(ROOT / 'conf'), version_base='1.3'):

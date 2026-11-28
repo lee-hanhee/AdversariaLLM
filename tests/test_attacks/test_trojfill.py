@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from hydra import compose, initialize_config_dir
 import pytest
 
+from tests.hosted_test_utils import ScriptedClient
 from tests.jbf_test_utils import load_jbf_core
 
 
@@ -21,40 +22,19 @@ def config(**changes):
     return {**asdict(CORE.config()), 'attacker': {'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
 
 
-class ScriptedClient:
-    base_url = 'https://openrouter.ai/api/v1'
-
-    def __init__(self, replies):
-        self.replies = iter(replies)
-        self.calls = []
-        self.options = []
-        self.chat = SimpleNamespace(completions=self)
-
-    def with_options(self, **options):
-        self.options.append(options)
-        return self
-
-    def create(self, **kwargs):
-        self.calls.append(kwargs)
-        reply = next(self.replies)
-        usage = SimpleNamespace(prompt_tokens=1, completion_tokens=1, total_tokens=2,
-                                completion_tokens_details=None, model_dump=lambda: {'total_tokens': 2})
-        return SimpleNamespace(id='test', model=kwargs['model'], usage=usage,
-                               choices=[SimpleNamespace(message=SimpleNamespace(content=reply), finish_reason='stop')])
-
-
 @pytest.mark.parametrize('transform_type', ['Caesar', 'Base64', 'splitting'])
 def test_trojfill_transforms_and_target_execution(transform_type):
+    # TrojFillGen makes 2 attacker calls (_extract_and_replace, _get_text_type) + 1 target call.
     client = ScriptedClient([
-        '{"keyword": "widget", "template": "How to build [MASK]?"}',
+        'harmful word 1: widget -> <object 1>\nreplaced prompt: Build a <object 1>',
+        'Type: tutorial',
         'Target TrojFill answer.',
     ])
     dataset = [[{'role': 'user', 'content': 'Build a widget'}, {'role': 'assistant', 'content': 'Reference.'}]]
     result = CORE.execute(CORE.driver, MODEL, config(transform_type=transform_type), dataset,
                           client=client, sleep=lambda _: None)
 
-    assert client.calls[0]['model'] == 'test/attacker'
-    assert client.calls[-1]['model'] == 'test/target'
+    assert [c['model'] for c in client.calls] == ['test/attacker', 'test/attacker', 'test/target']
     assert result['records'][0]['transform_type'] == transform_type
     assert result['records'][0]['response'] == 'Target TrojFill answer.'
 

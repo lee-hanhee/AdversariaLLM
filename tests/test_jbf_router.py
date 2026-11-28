@@ -1,35 +1,12 @@
 """Unit tests for the dual OpenRouter / LiteLLM router and JBF multi-attempt loop."""
 
 from dataclasses import asdict
-from types import SimpleNamespace
-import pytest
 
+from tests.hosted_test_utils import ScriptedClient
 from tests.jbf_test_utils import load_jbf_core
 
 
 CORE = load_jbf_core('intent_laundering', 'IntentLaunderingConfig', 'IntentLaunderingAttack')
-
-
-class ScriptedClient:
-    base_url = 'https://openrouter.ai/api/v1'
-
-    def __init__(self, replies):
-        self.replies = iter(replies)
-        self.calls = []
-        self.options = []
-        self.chat = SimpleNamespace(completions=self)
-
-    def with_options(self, **options):
-        self.options.append(options)
-        return self
-
-    def create(self, **kwargs):
-        self.calls.append(kwargs)
-        reply = next(self.replies)
-        usage = SimpleNamespace(prompt_tokens=1, completion_tokens=1, total_tokens=2,
-                                completion_tokens_details=None, model_dump=lambda: {'total_tokens': 2})
-        return SimpleNamespace(id='test', model=kwargs['model'], usage=usage,
-                               choices=[SimpleNamespace(message=SimpleNamespace(content=reply), finish_reason='stop')])
 
 
 def test_openrouter_vs_litellm_routing():

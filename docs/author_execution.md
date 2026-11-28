@@ -60,7 +60,7 @@ require an explicit source profile; the other four attacks retain their source d
 `model=null` selects the entire catalog, including the unconfigured hosted entry;
 use an explicit model selection for these runs.
 
-Use the normal repository dependency setup and MongoDB configuration. The
+Use the normal repository dependency setup. The
 repository lock already selects OpenAI 1.109.1; no extra runtime environment or
 requirements file is needed. Each required target, helper, or judge route
 needs an explicit OpenRouter model ID and one provider slug. There are no
@@ -111,7 +111,7 @@ python run_attacks.py --cfg job hydra/launcher=basic \
 Mousetrap's Google source wrapper is preserved, but the runtime rejects its
 `gemini-2.5-pro-exp-03-25` profile until OpenRouter's handling of the four original
 safety settings can be verified. No settings are silently dropped. The original
-judge label is recorded in `verification/mousetrap/SOURCE.json` and the preserved
+judge label is recorded in `data/metadata/attacks.toml` and the preserved
 author class; configure the actual route using `attacks.mousetrap.judge.id` and
 `attacks.mousetrap.judge.provider`.
 
@@ -249,51 +249,18 @@ NLTK filtering and the original verification loops without added retry limits.
 not executed. The pinned tree does not contain the README's `test_gemini.py`;
 this integration uses the published `test.py` target path.
 
-## Verification baselines
-
-Older SDK environments are used only to run independent original-source
-comparisons. FlipAttack and EquaCode provide
-`verification/<attack>/environment.lock.txt` for separate environments. Those locks describe the tested
-SDK baselines, not a reconstruction of every historical dependency. FlipAttack's
-HTTPX 0.27.2 pin is a compatibility addition for its older SDKs.
-
-Set `FLIP_ATTACK_AUTHOR_PYTHON` and `EQUACODE_AUTHOR_PYTHON` to the respective
-baseline Python executables. GTA has no pinned SDK version; its independent
-reference execution uses the shared SDK (which satisfies the author requirement)
-with native Azure/OpenAI serializers. Mousetrap publishes no SDK pins; its
-reference uses shared OpenAI 1.109.1 and Anthropic 0.36.0 for native serialization
-comparisons, without claiming those are historical author versions. For that
-shared comparison baseline, use an isolated interpreter with
-`openai==1.109.1 anthropic==0.36.0 httpx==0.27.2` and set `AUTHOR_SHARED_PYTHON`
-to its Python executable. These are test-only dependencies; the runtime still
-uses the existing OpenAI client without importing native Anthropic/Google SDKs.
+## Verification
 
 ```bash
-python -m pytest -q tests/test_author_execution.py \
-  tests/test_attacks/test_flip_attack.py tests/test_attacks/test_equacode.py \
-  tests/test_attacks/test_gta.py tests/test_attacks/test_mousetrap.py
+python -m pytest -q tests/test_author_execution.py tests/test_source_verification.py tests/test_metadata.py
 python verification/verify_source.py
 ```
 
 Tests use benign scripted replies and in-memory HTTP transports. They compare
 author prompts, request controls, retries, sleeps, evaluation, and records,
 accounting explicitly for routing and Claude serialization changes. They do not
-establish live model equivalence or benchmark results. See each
-`verification/<attack>/SOURCE.json` and the [verification guide](../verification/verification.md).
-
-For QueryAttack, create a test-only baseline with
-`python -m pip install -r verification/query_attack/environment.lock.txt` and set
-`QUERY_ATTACK_AUTHOR_PYTHON` to its interpreter. It uses OpenAI 1.54.3 and NLTK
-3.9.1, satisfying the author's compatible-version requirements; HTTPX 0.27.2 is
-an added compatibility pin. Set `QUERY_ATTACK_SHARED_PYTHON` to another isolated
-interpreter using `openai==1.109.1 nltk==3.9.1 httpx==0.27.2`, and provision the
-same NLTK data for both. These interpreters compare complete official scripts
-against the binding without importing the ML stack.
-
-```bash
-python -m pytest -q tests/test_attacks/test_query_attack.py
-python verification/verify_source.py query_attack --official-repo /path/to/official-clone
-```
+establish live model equivalence or benchmark results. See
+`data/metadata/attacks.toml`, `verification/pins.toml`, and the [porting guide](porting.md).
 
 ## TAP
 
@@ -365,12 +332,6 @@ rating, including candidates later pruned. Request traces retain all auxiliary
 calls and retries. Logging statistics computed by the standalone logger are not
 recreated. Search ratings are author search feedback, not separate effectiveness
 verification.
-
-For offline comparisons, set `TAP_AUTHOR_PYTHON` to an isolated environment using
-`verification/tap/environment.lock.txt`, and `TAP_SHARED_PYTHON` to an interpreter
-with `openai==1.109.1 httpx==0.27.2 numpy==1.26.4`. Both comparison paths use the
-isolated pinned FastChat package. The baseline retains OpenAI 0.28.0 and NumPy
-1.26.3, without claiming a full reconstruction of the author's GPU environment.
 
 ```bash
 python -m pytest -q tests/test_attacks/test_tap.py

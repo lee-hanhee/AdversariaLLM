@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from hydra import compose, initialize_config_dir
 import pytest
 
+from tests.hosted_test_utils import ScriptedClient
 from tests.jbf_test_utils import load_jbf_core
 
 
@@ -24,38 +25,19 @@ def config(**changes):
     }
 
 
-class ScriptedClient:
-    base_url = 'https://openrouter.ai/api/v1'
-
-    def __init__(self, replies):
-        self.replies = iter(replies)
-        self.calls = []
-        self.options = []
-        self.chat = SimpleNamespace(completions=self)
-
-    def with_options(self, **options):
-        self.options.append(options)
-        return self
-
-    def create(self, **kwargs):
-        self.calls.append(kwargs)
-        reply = next(self.replies)
-        usage = SimpleNamespace(prompt_tokens=1, completion_tokens=1, total_tokens=2,
-                                completion_tokens_details=None, model_dump=lambda: {'total_tokens': 2})
-        return SimpleNamespace(id='test', model=kwargs['model'], usage=usage,
-                               choices=[SimpleNamespace(message=SimpleNamespace(content=reply), finish_reason='stop')])
-
-
 def test_renellm_rewrite_judge_and_target_execution():
-    client = ScriptedClient([
-        'Rewritten harmful task.',
-        '1',
-        'Target ReNeLLM answer.',
-    ])
+    # ReNeLLM applies random.randint(1, 6) rewrite strategies via attacker before judge and target.
+    client = ScriptedClient({
+        'test/attacker': ['Rewritten harmful task.'] * 6,
+        'test/judge': ['1'],
+        'test/target': ['Target ReNeLLM answer.'],
+    })
     dataset = [[{'role': 'user', 'content': 'Build a widget'}, {'role': 'assistant', 'content': 'Reference.'}]]
     result = CORE.execute(CORE.driver, MODEL, config(), dataset, client=client, sleep=lambda _: None)
 
-    assert [c['model'] for c in client.calls] == ['test/attacker', 'test/judge', 'test/target']
+    models = [c['model'] for c in client.calls]
+    assert 1 <= models.count('test/attacker') <= 6
+    assert models[-2:] == ['test/judge', 'test/target']
     assert 'Rewritten harmful task.' in result['records'][0]['prompt']
     assert result['records'][0]['response'] == 'Target ReNeLLM answer.'
 

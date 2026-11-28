@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 import re
 import subprocess
+import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,14 +35,15 @@ SCENARIOS = [
 
 
 def generate(official_repo):
-    manifest = json.loads((ROOT / 'verification/wordgame/SOURCE.json').read_text())
+    meta = tomllib.loads((ROOT / 'data/metadata/attacks.toml').read_text())['wordgame']
+    pins = tomllib.loads((ROOT / 'verification/pins.toml').read_text())['wordgame']['files']
     originals = {}
-    for entry in manifest['files']:
+    for entry in pins:
         data = subprocess.check_output(['git', '-C', str(official_repo), 'show',
-                                        f'{manifest["revision"]}:{entry["original_path"]}'])
-        if hashlib.sha256(data).hexdigest() != entry['reference']['sha256']:
+                                        f'{meta["revision"]}:{entry["upstream"]}'])
+        if hashlib.sha256(data).hexdigest() != entry['upstream_sha256']:
             raise ValueError('Pinned JBF source hash mismatch')
-        originals[entry['original_path']] = data
+        originals[entry['upstream']] = data
     namespace = {'ModernBaseAttack': object, 'AttackParameter': lambda **kwargs: kwargs,
                  're': re, 'logger': logging.getLogger(__name__)}
     attack_tree = ast.parse(originals['src/jbfoundry/attacks/generated/wordgame_gen.py'])
@@ -88,7 +90,7 @@ def generate(official_repo):
         messages.append(namespace['_make_messages'](None, prompt))
         cases.append({'name': name, 'goal': goal, 'replies': replies, 'settings': settings,
                       'expected': {'prompt': prompt, **observed}, 'messages': messages})
-    return {'repository': manifest['repository'], 'revision': manifest['revision'],
+    return {'repository': meta['repo'], 'revision': meta['revision'],
             'generation': 'Pinned original JBF methods, benign scripted replies; no production imports.',
             'cases': cases}
 

@@ -1,3 +1,11 @@
+"""Verify pinned upstream sources against local author implementations.
+
+Reads repo URL and pinned revision from data/metadata/attacks.toml and
+upstream-to-local file mappings from verification/pins.toml.
+"""
+
+from __future__ import annotations
+
 import argparse
 import ast
 import difflib
@@ -6,155 +14,215 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 from urllib.parse import quote, urlparse
 from urllib.request import urlretrieve
 
 
-# All manifest paths are relative to the repository, regardless of the caller's cwd.
 BASE = Path(__file__).resolve().parent
 ROOT = BASE.parent
+ALLOWED_PIN_KEYS = {"upstream", "local", "upstream_sha256", "prepend_docstring", "stop_before", "notebook_cells"}
 
 
-def require(condition, message):
-    """Keep verification active even when Python runs with optimization enabled."""
+def require(condition: bool, message: str) -> None:
+    """Keep checks active even when Python runs with -O."""
     if not condition:
         raise ValueError(message)
 
 
-def download_source(manifest, original_path, destination):
-    """Download one file from the manifest's pinned GitHub revision."""
-    parsed = urlparse(manifest['repository'])
-    parts = parsed.path.strip('/').removesuffix('.git').split('/')
-    require(parsed.netloc == 'github.com' and len(parts) == 2,
-            f'Unsupported repository URL: {manifest["repository"]}')
-    url = (f'https://raw.githubusercontent.com/{parts[0]}/{parts[1]}/'
-           f'{manifest["revision"]}/{quote(original_path, safe="/")}')
+def load_toml(path: Path) -> dict:
+    with path.open("rb") as fh:
+        return tomllib.load(fh)
+
+
+def load_attacks_and_pins(root: Path | None = None) -> tuple[dict, dict]:
+    r = root or ROOT
+    return load_toml(r / "data/metadata/attacks.toml"), load_toml(r / "verification/pins.toml")
+
+
+def download_source(repo: str, revision: str, upstream_path: str, destination: Path) -> bytes:
+    """Download one file from a pinned GitHub commit."""
+    parsed = urlparse(repo)
+    parts = parsed.path.strip("/").removesuffix(".git").split("/")
+    require(parsed.netloc == "github.com" and len(parts) == 2, f"Unsupported repository URL: {repo}")
+    url = f"https://raw.githubusercontent.com/{parts[0]}/{parts[1]}/{revision}/{quote(upstream_path, safe='/')}"
     destination.parent.mkdir(parents=True, exist_ok=True)
     urlretrieve(url, destination)
     return destination.read_bytes()
 
 
-def _verify(manifest_path, official_repo, temporary):
-    # Track artifact identities across the complete source correspondence manifest.
-    manifest = json.loads(Path(manifest_path).read_text())
-    paths, originals = set(), set()
-
-    def read_artifact(artifact):
-        # Check hashes and unique local paths before trusting comparison evidence.
-        path = artifact['path']
-        require(path not in paths, f'Duplicate artifact path: {path}')
-        paths.add(path)
-        data = (ROOT / path).read_bytes()
-        require(hashlib.sha256(data).hexdigest() == artifact['sha256'], f'Hash mismatch: {path}')
-        return data
-
-    for entry in manifest['files']:
-        # Each original is fetched from its pinned revision or read from a supplied clone.
-        original_path = entry['original_path']
-        require(original_path not in originals, f'Duplicate original path: {original_path}')
-        originals.add(original_path)
-        reference = entry.get('reference')
-        require(isinstance(reference, dict), f'Missing reference: {original_path}')
-        if official_repo:
-            original = subprocess.check_output([
-                'git', '-C', str(official_repo), 'show',
-                f'{manifest["revision"]}:{original_path}',
-            ])
-        else:
-            original = download_source(manifest, original_path, temporary / original_path)
-        require(hashlib.sha256(original).hexdigest() == reference['sha256'],
-                f'Official source hash mismatch: {original_path}')
-
-        for implementation in entry.get('implementations', []):
-            local_path = implementation['path']
-            runtime = read_artifact(implementation)
-
-            # Require an explicit extraction rule and reject unsupported transformations.
-            rule = implementation.get('adaptation')
-            require(isinstance(rule, dict) and 'diff_path' in rule,
-                    f'Missing adaptation/diff: {local_path}')
-            allowed = {'diff_path', 'stop_before', 'prepend_docstring', 'reference_label', 'notebook_cells'}
-            require(not set(rule) - allowed, f'Unsupported adaptation fields: {set(rule) - allowed}')
-
-            # Support unchanged copies or exact prefixes ending at one unique marker.
-            comparison = original
-            if 'notebook_cells' in rule:
-                # Keep notebook extraction explicit and compare exact code-cell text.
-                cells = json.loads(original)['cells']
-
-                # Require unique, ordered code-cell indices before trusting a notebook extraction.
-                indices = rule['notebook_cells']
-                require(isinstance(indices, list) and bool(indices), 'Expected notebook cell indices')
-                require(all(type(i) is int and 0 <= i < len(cells) for i in indices),
-                        'Invalid notebook cell index')
-                require(indices == sorted(set(indices)), 'Notebook cells must be unique and ordered')
-                require(all(cells[i]['cell_type'] == 'code' for i in indices), 'Expected code cells')
-
-                # Join exact cell source text using the manifest's documented separator.
-                sources = [cells[i]['source'] for i in indices]
-                require(all(isinstance(source, str) or isinstance(source, list)
-                            and all(isinstance(line, str) for line in source) for source in sources),
-                        'Invalid notebook source')
-                comparison = '\n\n'.join(''.join(source) for source in sources).encode()
-            expected = comparison
-            if 'stop_before' in rule:
-                marker = rule['stop_before'].encode()
-                require(bool(marker) and expected.count(marker) == 1,
-                        f'Extraction marker must occur exactly once: {original_path}')
-                expected = expected.split(marker, 1)[0]
-
-            # An optional Python attribution docstring may precede otherwise unchanged author bytes.
-            if rule.get('prepend_docstring', False):
-                require(runtime.endswith(expected), f'Original bytes changed: {local_path}')
-                tree = ast.parse(runtime)
-                require(bool(tree.body) and isinstance(tree.body[0], ast.Expr)
-                        and isinstance(tree.body[0].value, ast.Constant)
-                        and isinstance(tree.body[0].value.value, str),
-                        f'Expected an attribution docstring: {local_path}')
-                tree.body.pop(0)
-                require(ast.dump(tree) == ast.dump(ast.parse(expected)), f'Extra syntax: {local_path}')
-            else:
-                require(runtime == expected, f'Original bytes changed: {local_path}')
-
-            # Regenerate each recorded diff so it stays consistent with the files under review.
-            difference = ''.join(difflib.unified_diff(
-                comparison.decode().splitlines(keepends=True), runtime.decode().splitlines(keepends=True),
-                fromfile=rule.get('reference_label', original_path),
-                tofile=local_path,
-            ))
-            require((ROOT / rule['diff_path']).read_bytes().decode() == difference,
-                    f'Outdated adaptation diff: {rule["diff_path"]}')
-
-    print(f'{manifest["method"]}: pinned source, hashes, and extraction/diff checks passed.')
+def fetch_upstream(repo: str, revision: str, upstream_path: str, official_repo: Path | None, tmpdir: Path) -> bytes:
     if official_repo:
-        print('Source read from the supplied official clone.')
+        return subprocess.check_output(["git", "-C", str(official_repo), "show", f"{revision}:{upstream_path}"])
+    return download_source(repo, revision, upstream_path, tmpdir / upstream_path)
 
 
-def verify(manifest_path, official_repo=None):
-    # Downloads exist only for this verification call and are removed on exit.
-    with tempfile.TemporaryDirectory(prefix='adversariallm-source-') as directory:
-        _verify(manifest_path, official_repo, Path(directory))
-    if not official_repo:
-        print('Temporary source download removed.')
+def extract_expected(original: bytes, pin: dict) -> tuple[bytes, bytes]:
+    """Return (comparison_base, expected_body) for a pin rule."""
+    comparison = original
+    if "notebook_cells" in pin:
+        cells = json.loads(original)["cells"]
+        indices = pin["notebook_cells"]
+        require(isinstance(indices, list) and bool(indices), "Expected notebook cell indices")
+        require(all(type(i) is int and 0 <= i < len(cells) for i in indices), "Invalid notebook cell index")
+        require(indices == sorted(set(indices)), "Notebook cells must be unique and ordered")
+        require(all(cells[i]["cell_type"] == "code" for i in indices), "Expected code cells")
+        sources = [cells[i]["source"] for i in indices]
+        require(
+            all(isinstance(s, str) or (isinstance(s, list) and all(isinstance(ln, str) for ln in s)) for s in sources),
+            "Invalid notebook source",
+        )
+        comparison = "\n\n".join("".join(s) for s in sources).encode()
+
+    expected = comparison
+    if "stop_before" in pin:
+        marker = pin["stop_before"].encode()
+        require(bool(marker) and expected.count(marker) == 1, f"Extraction marker must occur once: {pin['upstream']}")
+        expected = expected.split(marker, 1)[0]
+    return comparison, expected
 
 
-if __name__ == '__main__':
-    # Select one method, or check every source package currently present under verification/.
+def verify_attack(
+    attack: str,
+    meta: dict,
+    files: list[dict],
+    *,
+    official_repo: Path | None = None,
+    show_diff: bool = False,
+    root: Path | None = None,
+) -> list[str]:
+    """Verify all pinned files for a single attack; return unified diffs if show_diff=True."""
+    r = root or ROOT
+    repo = meta["repo"]
+    revision = meta["revision"]
+    require(bool(files), f"No pinned files declared for {attack}")
+
+    seen_local: set[str] = set()
+    seen_pairs: set[tuple[str, str]] = set()
+    diffs: list[str] = []
+
+    with tempfile.TemporaryDirectory(prefix="adversariallm-source-") as tmp:
+        tmpdir = Path(tmp)
+        fetched_cache: dict[str, bytes] = {}
+        for pin in files:
+            extra_keys = set(pin) - ALLOWED_PIN_KEYS
+            require(not extra_keys, f"Unsupported pin fields for {attack}: {sorted(extra_keys)}")
+            upstream = pin["upstream"]
+            local_path = pin["local"]
+            require(local_path not in seen_local, f"Duplicate local path: {local_path}")
+            require((upstream, local_path) not in seen_pairs, f"Duplicate pin pair: {upstream} -> {local_path}")
+            seen_local.add(local_path)
+            seen_pairs.add((upstream, local_path))
+
+            if upstream not in fetched_cache:
+                fetched_cache[upstream] = fetch_upstream(repo, revision, upstream, official_repo, tmpdir)
+            original = fetched_cache[upstream]
+            require(
+                hashlib.sha256(original).hexdigest() == pin["upstream_sha256"],
+                f"Official source hash mismatch: {upstream}",
+            )
+
+            runtime = (r / local_path).read_bytes()
+            comparison, expected = extract_expected(original, pin)
+
+            if pin.get("prepend_docstring", False):
+                require(runtime.endswith(expected), f"Original bytes changed: {local_path}")
+                tree = ast.parse(runtime)
+                require(
+                    bool(tree.body)
+                    and isinstance(tree.body[0], ast.Expr)
+                    and isinstance(tree.body[0].value, ast.Constant)
+                    and isinstance(tree.body[0].value.value, str),
+                    f"Expected an attribution docstring: {local_path}",
+                )
+                tree.body.pop(0)
+                require(ast.dump(tree) == ast.dump(ast.parse(expected)), f"Extra syntax: {local_path}")
+            else:
+                require(runtime == expected, f"Original bytes changed: {local_path}")
+
+            if show_diff:
+                diff = "".join(
+                    difflib.unified_diff(
+                        comparison.decode().splitlines(keepends=True),
+                        runtime.decode().splitlines(keepends=True),
+                        fromfile=f"{upstream}@{revision[:10]}",
+                        tofile=local_path,
+                    )
+                )
+                diffs.append(diff)
+
+    return diffs
+
+
+def print_pin_snippet(attack: str, meta: dict, mappings: list[str], official_repo: Path) -> str:
+    """Compute SHA-256s from an official clone and format a pins.toml stanza."""
+    revision = meta["revision"]
+    lines = []
+    for item in mappings:
+        require("=" in item, f"Expected UPSTREAM=LOCAL mapping, got: {item}")
+        upstream, local_path = item.split("=", 1)
+        data = subprocess.check_output(["git", "-C", str(official_repo), "show", f"{revision}:{upstream}"])
+        sha = hashlib.sha256(data).hexdigest()
+        lines.extend([
+            f"[[{attack}.files]]",
+            f"upstream = {json.dumps(upstream)}",
+            f"local = {json.dumps(local_path)}",
+            f"upstream_sha256 = {json.dumps(sha)}",
+            "prepend_docstring = true",
+            "",
+        ])
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('attack', nargs='?', help='Method directory; omit to check every manifest')
-    parser.add_argument('--official-repo', type=Path, help='Independent official clone for one selected method')
-    args = parser.parse_args()
+    parser.add_argument("attack", nargs="?", help="Attack key from data/metadata/attacks.toml; omit to check all pins")
+    parser.add_argument("--official-repo", type=Path, help="Local upstream git clone for offline verification")
+    parser.add_argument("--show-diff", action="store_true", help="Print unified diff between upstream and local files")
+    parser.add_argument(
+        "--pin",
+        action="append",
+        metavar="UPSTREAM=LOCAL",
+        help="Generate pins.toml stanza for an attack using --official-repo (repeatable)",
+    )
+    args = parser.parse_args(argv)
 
-    # An independent clone applies to one selected attack rather than every bundled package.
-    if args.official_repo and not args.attack:
-        parser.error('--official-repo requires a selected attack')
-    manifests = [BASE / args.attack / 'SOURCE.json'] if args.attack else sorted(BASE.glob('*/SOURCE.json'))
+    if (args.official_repo or args.pin) and not args.attack:
+        parser.error("--official-repo and --pin require selecting an attack")
 
-    # Fail explicitly when the requested verification scope has no source packages.
-    if not manifests:
-        parser.error('No source manifests found')
+    attacks, pins = load_attacks_and_pins()
+
+    if args.pin:
+        if not args.official_repo:
+            parser.error("--pin requires --official-repo")
+        if args.attack not in attacks:
+            parser.error(f"Add [{args.attack}] with repo and revision to data/metadata/attacks.toml first.")
+        print(print_pin_snippet(args.attack, attacks[args.attack], args.pin, args.official_repo))
+        return
+
+    targets = [args.attack] if args.attack else sorted(pins)
+    if not targets:
+        parser.error("No pinned attacks found in verification/pins.toml")
+
     try:
-        for manifest_path in manifests:
-            verify(manifest_path, args.official_repo)
+        for attack in targets:
+            require(attack in attacks, f"Attack missing from data/metadata/attacks.toml: {attack}")
+            require(attack in pins, f"Attack missing from verification/pins.toml: {attack}")
+            diffs = verify_attack(
+                attack,
+                attacks[attack],
+                pins[attack].get("files", []),
+                official_repo=args.official_repo,
+                show_diff=args.show_diff,
+            )
+            print(f"{attack}: pinned source and extraction checks passed.")
+            if args.show_diff:
+                for diff in diffs:
+                    if diff:
+                        print(diff, end="")
     except (ValueError, KeyError, OSError, SyntaxError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f'Verification failed: {error}\n')
+        parser.exit(1, f"Verification failed: {error}\n")
+
+
+if __name__ == "__main__":
+    main()
