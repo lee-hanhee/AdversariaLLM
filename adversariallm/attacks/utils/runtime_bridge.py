@@ -491,8 +491,8 @@ def run_attack(
     client = target.client if isinstance(target, HostedTarget) else None
     runs: list[SingleAttackRunResult] = []
 
-    if budget is not None and budget.max_cost_usd is not None:
-        # Per-prompt cost budget: isolate each prompt's BudgetTracker and save partial steps on exhaustion.
+    if budget is not None and budget.has_cap:
+        # Per-prompt budget: isolate each prompt's BudgetTracker and save partial steps on exhaustion.
         for original in originals:
             tracker = BudgetTracker(budget)
             bridge = AuthorBridge(target=target, model_cfg=model, config=config, client=client, tracker=tracker)

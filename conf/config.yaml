@@ -19,8 +19,15 @@ name: testing
 save_dir: ${root_dir}/outputs/  # self-contained experiment directories
 experiment_name: null           # optional explicit directory name under save_dir
 chunk_size: null                # optional incremental checkpoint size (prompts per save)
-max_cost_usd: null              # optional per-prompt USD cost budget cap
+seed: 0                         # experiment-level default seed
+save_traces: false              # when true, write detailed per-prompt traces/prompt_NNNN.json
 overwrite: false
+
+budget:
+  max_cost_usd: null            # optional per-prompt API USD cap
+  max_queries: null             # optional per-prompt query cap
+  max_tokens: null              # optional per-prompt total token cap
+  max_gpu_seconds: null         # optional per-prompt GPU seconds cap
 
 classifiers: ["strong_reject"]  # anything from judgezoo (or null to skip judging)
 

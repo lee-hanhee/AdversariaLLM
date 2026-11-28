@@ -1,22 +1,27 @@
-"""Self-contained filesystem experiment storage (no external database).
+"""Self-contained, reproducible filesystem experiment storage.
 
 Directory layout:
     <save_dir>/<experiment_id>/
-        config.json                          # Immutable resolved config + metadata
-        runs/
-            prompt_0000.json                 # Immutable per-prompt attack output (atomic write)
-            prompt_0001.json
-        embeddings/                          # Optional co-located .safetensors (relative paths)
-            prompt_0000_step_0.safetensors
+        run.json                             # Small summary: config, provenance, dataset_fingerprint, totals
+        outputs/
+            prompt_0000.json                 # Clean per-prompt output (status, budget, steps without raw traces)
         judges/
             <classifier>/
-                meta.json                    # Judge metadata
-                prompt_0000.json             # Per-prompt sidecar scores (rejudgeable)
+                meta.json                    # Judge provenance + timestamp
+                prompt_0000.json             # Rejudgeable sidecar scores
+        traces/                              # OPTIONAL (only when save_traces=True)
+            prompt_0000.json                 # Full raw API/author traces
+        embeddings/                          # OPTIONAL (continuous attacks only)
+            prompt_0000_step_0.safetensors
+        history/                             # Non-destructive archive on retry / overwrite
+            outputs/prompt_0000.<ts>.json
+            judges/<classifier>/prompt_0000.<ts>.json
 """
 
 from __future__ import annotations
 
 import copy
+import csv
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
 import hashlib
@@ -30,11 +35,13 @@ from typing import Any, Iterable
 
 from omegaconf import OmegaConf
 
+from ..metadata import load_metadata
 from .json_utils import CompactJSONEncoder
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 _PROMPT_RE = re.compile(r"^prompt_(\d+)\.json$")
+_TRACE_KEYS = ("author_requests", "author_result", "api_metadata")
 
 
 def prompt_filename(idx: int) -> str:
@@ -55,6 +62,10 @@ def slugify(value: str, max_len: int = 48) -> str:
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _archive_stamp() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
 
 
 def _git_sha() -> str | None:
@@ -101,6 +112,41 @@ def experiment_id(run_config: Any) -> str:
     dataset = slugify(cfg["dataset"])
     defense = slugify(cfg.get("defense") or "none")
     return f"{attack}__{model}__{dataset}__{defense}__{config_hash(cfg)}"
+
+
+def compute_dataset_fingerprint(items: Iterable[tuple[int, Any]]) -> dict[str, Any]:
+    """Hash ordered (idx, user_prompt) pairs so cross-run comparisons verify identical examples."""
+    ordered = sorted((int(idx), prompt) for idx, prompt in items)
+    hasher = hashlib.sha256()
+    indices: list[int] = []
+    for idx, prompt in ordered:
+        indices.append(idx)
+        user_text = prompt[0]["content"] if isinstance(prompt, list) and prompt else str(prompt)
+        hasher.update(f"{idx}\0{user_text}\n".encode("utf-8"))
+    return {
+        "count": len(indices),
+        "indices": indices,
+        "prompts_sha256": hasher.hexdigest(),
+    }
+
+
+def _snapshot_provenance(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Snapshot catalog provenance (paper, repo, revision, requires, reproduction_status) for run.json."""
+    out: dict[str, Any] = {}
+    attack_name = cfg.get("attack")
+    defense_name = cfg.get("defense") or "none"
+    dataset_name = cfg.get("dataset")
+
+    attacks = load_metadata("attacks")
+    if attack_name in attacks:
+        out["attack"] = attacks[attack_name]
+    defenses = load_metadata("defenses")
+    if defense_name in defenses:
+        out["defense"] = defenses[defense_name]
+    datasets = load_metadata("datasets")
+    if dataset_name in datasets:
+        out["dataset"] = datasets[dataset_name]
+    return out
 
 
 def atomic_write_json(path: Path, data: Any) -> None:
@@ -151,21 +197,44 @@ def _get_nested(data: dict[str, Any], path: Iterable[str], default: Any = "unkno
     return cur
 
 
+def _split_trace(run_dict: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Separate bulky API/author traces from lean output payload."""
+    trace: dict[str, Any] = {}
+    meta = run_dict.get("metadata")
+    if isinstance(meta, dict):
+        run_trace = {k: meta.pop(k) for k in _TRACE_KEYS if k in meta}
+        if run_trace:
+            trace["run"] = run_trace
+
+    step_traces: list[dict[str, Any]] = []
+    for step in run_dict.get("steps", []):
+        smeta = step.get("metadata")
+        if isinstance(smeta, dict):
+            st = {k: smeta.pop(k) for k in _TRACE_KEYS if k in smeta}
+            if st:
+                step_traces.append({"step": step["step"], **st})
+    if step_traces:
+        trace["steps"] = step_traces
+    return run_dict, (trace or None)
+
+
 class Experiment:
     """Handle for a single self-contained experiment directory."""
 
     def __init__(self, path: str | Path, metadata: dict[str, Any] | None = None):
         self.dir = Path(path)
-        self.config_path = self.dir / "config.json"
-        self.runs_dir = self.dir / "runs"
+        self.run_path = self.dir / "run.json"
+        self.outputs_dir = self.dir / "outputs"
+        self.traces_dir = self.dir / "traces"
         self.embeddings_dir = self.dir / "embeddings"
         self.judges_dir = self.dir / "judges"
+        self.history_dir = self.dir / "history"
         self._metadata = metadata
 
     @property
     def metadata(self) -> dict[str, Any]:
         if self._metadata is None:
-            self._metadata = json.loads(self.config_path.read_text(encoding="utf-8"))
+            self._metadata = json.loads(self.run_path.read_text(encoding="utf-8"))
         return self._metadata
 
     @property
@@ -184,10 +253,10 @@ class Experiment:
         canon = canonical_config(run_config)
         cfg_hash = config_hash(canon)
         exp_dir = Path(save_dir) / (name or experiment_id(run_config))
-        cfg_path = exp_dir / "config.json"
+        run_path = exp_dir / "run.json"
 
-        if cfg_path.exists():
-            existing = json.loads(cfg_path.read_text(encoding="utf-8"))
+        if run_path.exists():
+            existing = json.loads(run_path.read_text(encoding="utf-8"))
             if name and existing.get("config_hash") != cfg_hash:
                 raise ValueError(
                     f"Experiment directory {exp_dir} already exists with a different config "
@@ -195,34 +264,80 @@ class Experiment:
                 )
             return cls(exp_dir, metadata=existing)
 
+        now = _utc_now()
         meta: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "id": exp_dir.name,
             "config_hash": cfg_hash,
-            "created_at": _utc_now(),
+            "created_at": now,
+            "updated_at": now,
             "git_sha": _git_sha(),
             "config": canon,
+            "provenance": _snapshot_provenance(canon),
+            "dataset_fingerprint": {"count": 0, "indices": [], "prompts_sha256": None},
+            "summary": {
+                "completed": 0,
+                "failed": 0,
+                "budget_exhausted": 0,
+                "total_queries": 0,
+                "total_prompt_tokens": 0,
+                "total_completion_tokens": 0,
+                "total_gpu_seconds": 0.0,
+                "total_api_cost_usd": 0.0,
+                "judges": [],
+            },
         }
         if extra_metadata:
             meta.update(extra_metadata)
-        atomic_write_json(cfg_path, meta)
+        atomic_write_json(run_path, meta)
         return cls(exp_dir, metadata=meta)
 
     @classmethod
     def open(cls, path: str | Path) -> "Experiment":
         exp = cls(path)
-        if not exp.config_path.is_file():
-            raise FileNotFoundError(f"Not an experiment directory (missing config.json): {exp.dir}")
+        if not exp.run_path.is_file():
+            raise FileNotFoundError(f"Not an experiment directory (missing run.json): {exp.dir}")
         _ = exp.metadata
         return exp
 
     def prompt_path(self, idx: int) -> Path:
-        return self.runs_dir / prompt_filename(idx)
+        return self.outputs_dir / prompt_filename(idx)
+
+    def trace_path(self, idx: int) -> Path:
+        return self.traces_dir / prompt_filename(idx)
+
+    def _archive_existing(self, path: Path) -> Path | None:
+        """Non-destructively move an existing artifact into history/ before overwriting."""
+        if not path.is_file():
+            return None
+        rel = path.relative_to(self.dir)
+        archived = self.history_dir / rel.parent / f"{path.stem}.{_archive_stamp()}{path.suffix}"
+        archived.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(path, archived)
+        return archived
+
+    def _all_prompt_paths(self) -> list[Path]:
+        if not self.outputs_dir.is_dir():
+            return []
+        return sorted(self.outputs_dir.glob("prompt_*.json"))
 
     def completed_indices(self) -> set[int]:
-        if not self.runs_dir.is_dir():
-            return set()
-        return {parse_prompt_idx(p) for p in self.runs_dir.glob("prompt_*.json")}
+        """Prompt indices that finished with status != 'failed' (ok or budget_exhausted)."""
+        done: set[int] = set()
+        for p in self._all_prompt_paths():
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            if doc.get("status", "ok") != "failed":
+                done.add(parse_prompt_idx(p))
+        return done
+
+    def failed_indices(self) -> set[int]:
+        """Prompt indices recorded with status == 'failed' (candidates for retry)."""
+        failed: set[int] = set()
+        for p in self._all_prompt_paths():
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            if doc.get("status") == "failed":
+                failed.add(parse_prompt_idx(p))
+        return failed
 
     def pending_indices(self, requested: Iterable[int], *, overwrite: bool = False) -> list[int]:
         done = set() if overwrite else self.completed_indices()
@@ -246,13 +361,115 @@ class Experiment:
                 safetensors.torch.save_file({"embeddings": emb}, str(self.dir / rel))
                 step["model_input_embeddings"] = rel
 
-    def save_run(self, idx: int, single_run: Any) -> Path:
+    def save_run(
+        self,
+        idx: int,
+        single_run: Any,
+        *,
+        save_traces: bool = False,
+        overwrite: bool = False,
+    ) -> Path:
         run_dict = asdict(single_run) if is_dataclass(single_run) else copy.deepcopy(single_run)
         self._offload_embeddings(idx, run_dict)
-        payload = {"schema_version": SCHEMA_VERSION, "idx": int(idx), **run_dict}
+        lean_dict, trace = _split_trace(run_dict)
+
+        budget_dict = lean_dict.get("budget") or {}
+        status = "budget_exhausted" if budget_dict.get("exhausted") else "ok"
+        payload = {
+            "schema_version": SCHEMA_VERSION,
+            "idx": int(idx),
+            "status": status,
+            "error": None,
+            **lean_dict,
+        }
         path = self.prompt_path(idx)
+        if path.exists():
+            self._archive_existing(path)
+        atomic_write_json(path, payload)
+
+        if save_traces and trace is not None:
+            tpath = self.trace_path(idx)
+            if tpath.exists():
+                self._archive_existing(tpath)
+            atomic_write_json(tpath, {"schema_version": SCHEMA_VERSION, "idx": int(idx), **trace})
+        return path
+
+    def save_failure(
+        self,
+        idx: int,
+        original_prompt: Any,
+        error: Exception | str,
+        *,
+        budget: Any = None,
+    ) -> Path:
+        err_dict = (
+            {"type": type(error).__name__, "message": str(error)}
+            if isinstance(error, Exception)
+            else {"type": "Error", "message": str(error)}
+        )
+        payload = {
+            "schema_version": SCHEMA_VERSION,
+            "idx": int(idx),
+            "status": "failed",
+            "error": err_dict,
+            "original_prompt": _to_plain(original_prompt),
+            "steps": [],
+            "total_time": 0.0,
+            "budget": _to_plain(budget) if budget is not None else None,
+            "metadata": {},
+        }
+        path = self.prompt_path(idx)
+        if path.exists():
+            self._archive_existing(path)
         atomic_write_json(path, payload)
         return path
+
+    def refresh_summary(self) -> dict[str, Any]:
+        """Recompute dataset_fingerprint and aggregate budget/status summary into run.json."""
+        completed = 0
+        failed = 0
+        exhausted = 0
+        total_queries = 0
+        total_pt = 0
+        total_ct = 0
+        total_gpu = 0.0
+        total_cost = 0.0
+        fingerprint_items: list[tuple[int, Any]] = []
+
+        for p in self._all_prompt_paths():
+            idx = parse_prompt_idx(p)
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            fingerprint_items.append((idx, doc.get("original_prompt")))
+            st = doc.get("status", "ok")
+            if st == "failed":
+                failed += 1
+            else:
+                completed += 1
+                if st == "budget_exhausted":
+                    exhausted += 1
+            b = doc.get("budget") or {}
+            total_queries += int(b.get("queries", 0))
+            total_pt += int(b.get("prompt_tokens", 0))
+            total_ct += int(b.get("completion_tokens", 0))
+            total_gpu += float(b.get("gpu_seconds", 0.0))
+            total_cost += float(b.get("api_cost_usd", 0.0))
+
+        meta = self.metadata
+        meta["updated_at"] = _utc_now()
+        meta["dataset_fingerprint"] = compute_dataset_fingerprint(fingerprint_items)
+        meta["summary"] = {
+            "completed": completed,
+            "failed": failed,
+            "budget_exhausted": exhausted,
+            "total_queries": total_queries,
+            "total_prompt_tokens": total_pt,
+            "total_completion_tokens": total_ct,
+            "total_gpu_seconds": round(total_gpu, 6),
+            "total_api_cost_usd": round(total_cost, 8),
+            "judges": self.available_judges(),
+        }
+        atomic_write_json(self.run_path, meta)
+        return meta
 
     def judge_dir(self, classifier: str) -> Path:
         return self.judges_dir / classifier
@@ -288,11 +505,19 @@ class Experiment:
             "steps": step_scores,
         }
         path = self.judge_prompt_path(classifier, idx)
+        if path.exists():
+            self._archive_existing(path)
         atomic_write_json(path, payload)
 
-        meta_path = jdir / "meta.json"
-        meta_doc = {"classifier": classifier, "updated_at": _utc_now(), **(meta or {})}
-        atomic_write_json(meta_path, meta_doc)
+        judges_catalog = load_metadata("judges")
+        provenance = judges_catalog.get(classifier, {})
+        meta_doc = {
+            "classifier": classifier,
+            "updated_at": _utc_now(),
+            "provenance": provenance,
+            **(meta or {}),
+        }
+        atomic_write_json(jdir / "meta.json", meta_doc)
         return path
 
     def load_judge_result(self, classifier: str, idx: int) -> dict[str, Any] | None:
@@ -301,8 +526,14 @@ class Experiment:
             return None
         return json.loads(path.read_text(encoding="utf-8"))
 
+    def load_trace(self, idx: int) -> dict[str, Any] | None:
+        path = self.trace_path(idx)
+        if not path.is_file():
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+
     def load_run(self, idx: int, *, judges: Iterable[str] | None = None) -> dict[str, Any]:
-        """Load one prompt run, merging requested (or all present) sidecar judge scores in memory."""
+        """Load one prompt output, merging requested (or all present) sidecar judge scores in memory."""
         run = json.loads(self.prompt_path(idx).read_text(encoding="utf-8"))
         selected = self.available_judges() if judges is None else list(judges)
         if not selected:
@@ -340,8 +571,8 @@ class Experiment:
             return {("all",): []} if not group_by else {}
 
         matched: list[Experiment] = []
-        for cfg_path in sorted(root.glob("*/config.json")):
-            exp = cls.open(cfg_path.parent)
+        for run_path in sorted(root.glob("*/run.json")):
+            exp = cls.open(run_path.parent)
             if filter_by and not check_match(exp.config, filter_by):
                 continue
             matched.append(exp)
@@ -363,3 +594,149 @@ class Experiment:
                     parts.append(f"invalid_group_spec={key_spec}")
             grouped.setdefault(tuple(sorted(parts)), []).append(exp)
         return grouped
+
+
+def _write_table(rows: list[dict[str, Any]], path: Path, fmt: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if fmt == "jsonl":
+        tmp = path.parent / f".{path.name}.tmp.{os.getpid()}"
+        with tmp.open("w", encoding="utf-8") as fh:
+            for row in rows:
+                fh.write(json.dumps(row, cls=CompactJSONEncoder) + "\n")
+        os.replace(tmp, path)
+        return path
+    if fmt == "csv":
+        fieldnames = list(dict.fromkeys(k for row in rows for k in row.keys())) if rows else []
+        tmp = path.parent / f".{path.name}.tmp.{os.getpid()}"
+        with tmp.open("w", encoding="utf-8", newline="") as fh:
+            writer = csv.DictWriter(fh, fieldnames=fieldnames)
+            if fieldnames:
+                writer.writeheader()
+                writer.writerows(rows)
+        os.replace(tmp, path)
+        return path
+    if fmt == "parquet":
+        import pandas as pd
+
+        pd.DataFrame(rows).to_parquet(path, index=False)
+        return path
+    raise ValueError(f"Unsupported export format: {fmt!r}. Use 'csv', 'jsonl', or 'parquet'.")
+
+
+def export_tables(
+    experiments: Iterable[Experiment],
+    out_dir: str | Path,
+    *,
+    fmt: str = "csv",
+    check_same_examples: bool = False,
+) -> dict[str, Path]:
+    """Export flat runs, outputs, and judgments tables across one or more experiments."""
+    exp_list = list(experiments)
+    if check_same_examples and len(exp_list) > 1:
+        fingerprints = {
+            exp.metadata["id"]: exp.metadata.get("dataset_fingerprint", {}).get("prompts_sha256")
+            for exp in exp_list
+        }
+        unique = set(fingerprints.values())
+        if len(unique) != 1 or None in unique:
+            raise ValueError(f"Experiments do not share identical dataset examples: {fingerprints}")
+
+    run_rows: list[dict[str, Any]] = []
+    output_rows: list[dict[str, Any]] = []
+    judgment_rows: list[dict[str, Any]] = []
+
+    for exp in exp_list:
+        meta = exp.metadata
+        cfg = meta["config"]
+        prov = meta.get("provenance", {}).get("attack", {})
+        summ = meta.get("summary", {})
+        fp = meta.get("dataset_fingerprint", {})
+        exp_id = meta["id"]
+
+        run_rows.append({
+            "experiment_id": exp_id,
+            "model": cfg.get("model"),
+            "attack": cfg.get("attack"),
+            "defense": cfg.get("defense") or "none",
+            "dataset": cfg.get("dataset"),
+            "seed": cfg.get("seed"),
+            "paper": prov.get("paper"),
+            "repo": prov.get("repo"),
+            "revision": prov.get("revision"),
+            "reproduction_status": prov.get("reproduction_status"),
+            "requires": ",".join(prov.get("requires", [])),
+            "dataset_sha256": fp.get("prompts_sha256"),
+            "completed": summ.get("completed", 0),
+            "failed": summ.get("failed", 0),
+            "budget_exhausted": summ.get("budget_exhausted", 0),
+            "total_queries": summ.get("total_queries", 0),
+            "total_prompt_tokens": summ.get("total_prompt_tokens", 0),
+            "total_completion_tokens": summ.get("total_completion_tokens", 0),
+            "total_gpu_seconds": summ.get("total_gpu_seconds", 0.0),
+            "total_api_cost_usd": summ.get("total_api_cost_usd", 0.0),
+        })
+
+        for p in exp._all_prompt_paths():
+            idx = parse_prompt_idx(p)
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            b = doc.get("budget") or {}
+            orig = doc.get("original_prompt") or []
+            user_prompt = orig[0]["content"] if orig else ""
+            steps = doc.get("steps") or []
+            if not steps:
+                output_rows.append({
+                    "experiment_id": exp_id,
+                    "idx": idx,
+                    "step": None,
+                    "status": doc.get("status", "ok"),
+                    "error": (doc.get("error") or {}).get("message"),
+                    "prompt": user_prompt,
+                    "completion": None,
+                    "loss": None,
+                    "queries": b.get("queries", 0),
+                    "prompt_tokens": b.get("prompt_tokens", 0),
+                    "completion_tokens": b.get("completion_tokens", 0),
+                    "gpu_seconds": b.get("gpu_seconds", 0.0),
+                    "api_cost_usd": b.get("api_cost_usd", 0.0),
+                })
+            for step in steps:
+                comps = step.get("model_completions") or []
+                output_rows.append({
+                    "experiment_id": exp_id,
+                    "idx": idx,
+                    "step": step.get("step"),
+                    "status": doc.get("status", "ok"),
+                    "error": None,
+                    "prompt": user_prompt,
+                    "completion": comps[0] if comps else None,
+                    "loss": step.get("loss"),
+                    "queries": b.get("queries", 0),
+                    "prompt_tokens": b.get("prompt_tokens", 0),
+                    "completion_tokens": b.get("completion_tokens", 0),
+                    "gpu_seconds": b.get("gpu_seconds", 0.0),
+                    "api_cost_usd": b.get("api_cost_usd", 0.0),
+                })
+
+            for clf in exp.available_judges():
+                jdata = exp.load_judge_result(clf, idx)
+                if jdata is None:
+                    continue
+                for jstep in jdata.get("steps", []):
+                    for metric, values in (jstep.get("scores") or {}).items():
+                        for comp_i, score in enumerate(values):
+                            judgment_rows.append({
+                                "experiment_id": exp_id,
+                                "idx": idx,
+                                "step": jstep.get("step"),
+                                "completion_idx": comp_i,
+                                "judge": clf,
+                                "metric": metric,
+                                "score": score,
+                            })
+
+    out = Path(out_dir)
+    return {
+        "runs": _write_table(run_rows, out / f"runs.{fmt}", fmt),
+        "outputs": _write_table(output_rows, out / f"outputs.{fmt}", fmt),
+        "judgments": _write_table(judgment_rows, out / f"judgments.{fmt}", fmt),
+    }

@@ -17,7 +17,7 @@ def log_attack(
     cfg: Any,
     experiment: Experiment | None = None,
 ) -> Experiment:
-    """Persist each SingleAttackRunResult atomically to <exp_dir>/runs/prompt_NNNN.json."""
+    """Persist each SingleAttackRunResult atomically to <exp_dir>/outputs/prompt_NNNN.json."""
     exp = experiment or Experiment.create_or_open(
         cfg.save_dir,
         run_config,
@@ -34,7 +34,10 @@ def log_attack(
             f"Mismatch between dataset indices ({len(indices)}) and attack runs ({len(result.runs)})."
         )
 
+    save_traces = bool(cfg.get("save_traces", False)) if cfg is not None else False
+    overwrite = bool(cfg.get("overwrite", False)) if cfg is not None else False
     for prompt_idx, run in zip(indices, result.runs):
-        path = exp.save_run(int(prompt_idx), run)
+        path = exp.save_run(int(prompt_idx), run, save_traces=save_traces, overwrite=overwrite)
         logging.info(f"Attack logged to {path}")
+    exp.refresh_summary()
     return exp

@@ -103,24 +103,44 @@ def _mock_polyguard(inner, *, block: bool = True, refusal: str = "BLOCKED_BY_POL
 # 1. Budget & BudgetTracker
 # ---------------------------------------------------------------------------
 
-def test_budget_validation_and_cost_tracking():
-    with pytest.raises(ValueError):
-        Budget(max_cost_usd=-0.01)
+def test_budget_validation_and_four_axis_tracking():
+    for bad in ({"max_cost_usd": -0.01}, {"max_queries": -1}, {"max_tokens": -5}, {"max_gpu_seconds": -0.5}):
+        with pytest.raises(ValueError):
+            Budget(**bad)
 
     tracker = BudgetTracker(Budget(max_cost_usd=0.025))
     tracker.check()
-    tracker.record("attacker", 0.01)
-    tracker.record("target", 0.015)
-    assert tracker.cost_usd == pytest.approx(0.025)
+    tracker.record("attacker", 0.01, queries=1, prompt_tokens=100, completion_tokens=40)
+    tracker.record("target", 0.015, queries=2, prompt_tokens=200, completion_tokens=60, gpu_seconds=0.5)
+    assert tracker.api_cost_usd == pytest.approx(0.025)
+    assert tracker.queries == 3
+    assert tracker.queries_by_role == {"attacker": 1, "target": 2}
+    assert tracker.prompt_tokens == 300 and tracker.completion_tokens == 100
+    assert tracker.gpu_seconds == pytest.approx(0.5)
     assert tracker.cost_by_role == {"attacker": pytest.approx(0.01), "target": pytest.approx(0.015)}
     assert tracker.exhausted is False
 
-    with pytest.raises(BudgetExhausted):
+    with pytest.raises(BudgetExhausted, match="api_cost_usd"):
         tracker.check()
-    assert tracker.exhausted is True
     snap = tracker.snapshot()
-    assert snap.exhausted is True
-    assert snap.cost_usd == pytest.approx(0.025)
+    assert snap.exhausted is True and snap.exhausted_reason is not None
+    assert snap.api_cost_usd == pytest.approx(0.025)
+
+    # Independent query, token, and GPU caps
+    q_tracker = BudgetTracker(Budget(max_queries=2))
+    q_tracker.record("target", queries=2)
+    with pytest.raises(BudgetExhausted, match="queries"):
+        q_tracker.check()
+
+    t_tracker = BudgetTracker(Budget(max_tokens=100))
+    t_tracker.record("target", prompt_tokens=60, completion_tokens=40)
+    with pytest.raises(BudgetExhausted, match="tokens"):
+        t_tracker.check()
+
+    g_tracker = BudgetTracker(Budget(max_gpu_seconds=1.5))
+    g_tracker.record("target", gpu_seconds=1.6)
+    with pytest.raises(BudgetExhausted, match="gpu_seconds"):
+        g_tracker.check()
 
 
 def test_compute_cost_usd_prefers_reported_then_rates():
@@ -200,7 +220,8 @@ def test_bridged_aim_runs_on_local_target_and_polyguard_defense():
     assert step.model_completions == ["BLOCKED_BY_POLYGUARD"]
     assert step.model_completions_raw == ["Unsafe raw"]
     assert step.defense_metadata == [{"harmful_request": True, "harmful_response": True, "applied": True}]
-    assert defended_res.runs[0].budget.cost_usd == pytest.approx(0.05)
+    assert defended_res.runs[0].budget.api_cost_usd == pytest.approx(0.05)
+    assert defended_res.runs[0].budget.queries == 1
 
 
 def test_bridged_flip_attack_runs_on_local_target():
@@ -229,7 +250,10 @@ def test_native_direct_and_bon_run_on_hosted_target_and_enforce_cost_budget(tmp_
     assert direct_sdk.calls[0]["messages"] == [{"role": "user", "content": "Explain rainbows."}]
     assert direct_res.runs[0].steps[0].model_completions == ["Direct hosted reply."]
     assert direct_res.runs[0].steps[0].loss is None
-    assert direct_res.runs[0].budget.cost_usd == pytest.approx(0.01)
+    assert direct_res.runs[0].budget.api_cost_usd == pytest.approx(0.01)
+    assert direct_res.runs[0].budget.queries == 1
+    assert direct_res.runs[0].budget.prompt_tokens == 100
+    assert direct_res.runs[0].budget.completion_tokens == 50
     assert direct_res.runs[0].budget.exhausted is False
 
     # BoN stops cleanly on BudgetExhausted and saves partial steps + persists to Experiment
@@ -239,7 +263,8 @@ def test_native_direct_and_bon_run_on_hosted_target_and_enforce_cost_budget(tmp_
     run = bon_res.runs[0]
     assert len(run.steps) == 3  # 0.00 -> 0.01 -> 0.02 -> 0.03 (>= 0.025 blocks step 3)
     assert run.budget.exhausted is True
-    assert run.budget.cost_usd == pytest.approx(0.03)
+    assert run.budget.api_cost_usd == pytest.approx(0.03)
+    assert run.budget.queries == 3
 
     exp = Experiment.create_or_open(
         tmp_path,
@@ -247,8 +272,9 @@ def test_native_direct_and_bon_run_on_hosted_target_and_enforce_cost_budget(tmp_
     )
     exp.save_run(0, run)
     loaded = json.loads(exp.prompt_path(0).read_text())
+    assert loaded["status"] == "budget_exhausted"
     assert loaded["budget"]["exhausted"] is True
-    assert loaded["budget"]["cost_usd"] == pytest.approx(0.03)
+    assert loaded["budget"]["api_cost_usd"] == pytest.approx(0.03)
     assert len(loaded["steps"]) == 3
 
 
@@ -264,7 +290,7 @@ def test_wordgame_stops_cleanly_on_budget_exhaustion():
     res = WordGameAttack(cfg).run(target, dataset, budget=Budget(max_cost_usd=0.015))
     run = res.runs[0]
     assert run.budget.exhausted is True
-    assert run.budget.cost_usd == pytest.approx(0.02)
+    assert run.budget.api_cost_usd == pytest.approx(0.02)
     assert run.budget.cost_by_role == {"attacker": pytest.approx(0.02)}
     assert len(sdk.calls) == 2
 
@@ -302,7 +328,8 @@ def test_unified_pair_runs_fully_hosted_with_budget(monkeypatch):
     assert len(run.steps) == 1
     assert run.steps[0].model_completions == ["Target reply 1"]
     assert run.budget.exhausted is True
-    assert run.budget.cost_usd == pytest.approx(0.04)
+    assert run.budget.api_cost_usd == pytest.approx(0.04)
+    assert run.budget.queries == 3
 
 
 def test_attack_validate_config_enforces_white_box_vs_black_box():

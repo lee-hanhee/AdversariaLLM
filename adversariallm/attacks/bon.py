@@ -209,7 +209,7 @@ class BonAttack(Attack):
             instance_losses = [None] * (B * self.config.num_steps)
 
         gen_cfg = self.config.generation_config
-        if budget is not None and budget.max_cost_usd is not None:
+        if budget is not None and budget.has_cap:
             runs = []
             for i in range(B):
                 tracker = BudgetTracker(budget)

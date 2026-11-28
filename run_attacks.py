@@ -53,6 +53,8 @@ def collect_configs(cfg: DictConfig) -> list[RunConfig]:
 
     save_dir = cfg.get("save_dir", "outputs")
     experiment_name = cfg.get("experiment_name", None)
+    top_seed = cfg.get("seed", None)
+    budget_cfg = cfg.get("budget", None)
 
     all_run_configs: list[RunConfig] = []
     for model, model_params in models_to_run:
@@ -71,6 +73,8 @@ def collect_configs(cfg: DictConfig) -> list[RunConfig]:
                         copy.deepcopy(dataset_params),
                         attack_params,
                         None if defense == "none" else defense_params,
+                        seed=top_seed,
+                        budget=copy.deepcopy(budget_cfg) if budget_cfg is not None else None,
                     )
                     filtered = filter_config(
                         run_config,
@@ -93,10 +97,10 @@ def run_attacks(all_run_configs: list[RunConfig], cfg: DictConfig) -> list[Path]
     seen_dirs: set[Path] = set()
     chunk_size = cfg.get("chunk_size", None)
     experiment_name = cfg.get("experiment_name", None)
-    max_cost_usd = cfg.get("max_cost_usd", None)
-    budget = Budget(max_cost_usd=max_cost_usd) if max_cost_usd is not None else None
+    default_budget = Budget.from_config(cfg.get("budget", None))
 
     for run_config in all_run_configs:
+        budget = Budget.from_config(run_config.budget) if run_config.budget is not None else default_budget
         if last_model != run_config.model:
             logging.info(f"Target: {run_config.model}\n{OmegaConf.to_yaml(run_config.model_params, resolve=True)}")
             last_model = run_config.model

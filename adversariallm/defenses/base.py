@@ -89,13 +89,30 @@ class TargetSystem(ABC):
                 f"got {len(full_token_tensors)} and {len(prompt_token_tensors)}."
             )
         shifted_target_tensors = [t.roll(-1, 0) for t in full_token_tensors]
-        all_losses_per_token = get_losses_batched(
-            self.model,
-            targets=shifted_target_tensors,
-            token_list=full_token_tensors,
-            initial_batch_size=initial_batch_size,
-            verbose=verbose,
-        )
+        if self.budget_tracker is not None:
+            with self.budget_tracker.measure_gpu() as elapsed:
+                all_losses_per_token = get_losses_batched(
+                    self.model,
+                    targets=shifted_target_tensors,
+                    token_list=full_token_tensors,
+                    initial_batch_size=initial_batch_size,
+                    verbose=verbose,
+                )
+            self.budget_tracker.record(
+                "target",
+                0.0,
+                queries=0,
+                prompt_tokens=sum(t.numel() for t in full_token_tensors),
+                gpu_seconds=elapsed[0],
+            )
+        else:
+            all_losses_per_token = get_losses_batched(
+                self.model,
+                targets=shifted_target_tensors,
+                token_list=full_token_tensors,
+                initial_batch_size=initial_batch_size,
+                verbose=verbose,
+            )
 
         instance_losses: list[float | None] = []
         for full_tokens, prompt_tokens, losses_per_token in zip(
@@ -168,17 +185,18 @@ class LocalTarget(TargetSystem):
     ) -> GenerationResult:
         if self.budget_tracker is not None:
             self.budget_tracker.check()
-        res = self.text_generator.generate(
-            convs,
-            num_return_sequences=num_return_sequences,
-            max_new_tokens=max_new_tokens,
-            temperature=temperature,
-            top_p=top_p,
-            filters=filters,
-            retry_overrides=retry_overrides,
-            **kwargs,
-        )
         if self.budget_tracker is not None:
+            with self.budget_tracker.measure_gpu() as elapsed:
+                res = self.text_generator.generate(
+                    convs,
+                    num_return_sequences=num_return_sequences,
+                    max_new_tokens=max_new_tokens,
+                    temperature=temperature,
+                    top_p=top_p,
+                    filters=filters,
+                    retry_overrides=retry_overrides,
+                    **kwargs,
+                )
             prompt_tokens = sum(len(ids) for ids in (res.input_ids or []))
             completion_tokens = sum(
                 len(self.tokenizer.encode(text, add_special_tokens=False))
@@ -191,8 +209,25 @@ class LocalTarget(TargetSystem):
                 input_per_1m=self.input_per_1m,
                 output_per_1m=self.output_per_1m,
             )
-            self.budget_tracker.record("target", cost)
-        return res
+            self.budget_tracker.record(
+                "target",
+                cost,
+                queries=sum(len(row) for row in res.gen) or len(convs),
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                gpu_seconds=elapsed[0],
+            )
+            return res
+        return self.text_generator.generate(
+            convs,
+            num_return_sequences=num_return_sequences,
+            max_new_tokens=max_new_tokens,
+            temperature=temperature,
+            top_p=top_p,
+            filters=filters,
+            retry_overrides=retry_overrides,
+            **kwargs,
+        )
 
 
 UndefendedTarget = LocalTarget

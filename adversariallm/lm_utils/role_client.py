@@ -181,7 +181,9 @@ class RoleClient:
             for key in ("temperature", "top_p", "top_k", "num_return_sequences"):
                 if key in kwargs and kwargs[key] is not None:
                     local_kwargs[key] = kwargs[key]
+            t0 = __import__("time").perf_counter()
             res = gen.generate([messages], **local_kwargs)
+            gpu_seconds = __import__("time").perf_counter() - t0
             text = res.gen[0][0] if res.gen and res.gen[0] else ""
             prompt_tokens = len(res.input_ids[0]) if res.input_ids else 0
             completion_tokens = len(self._local_tokenizer.encode(text, add_special_tokens=False))
@@ -192,7 +194,14 @@ class RoleClient:
                 output_per_1m=self.output_per_1m,
             )
             if tracker is not None:
-                tracker.record(self.role, cost)
+                tracker.record(
+                    self.role,
+                    cost,
+                    queries=1,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    gpu_seconds=gpu_seconds,
+                )
             return ChatResponse(
                 text=text,
                 cost_usd=cost,
@@ -218,7 +227,13 @@ class RoleClient:
         usage = _extract_usage_dict(response)
         cost = self._compute_response_cost(response, usage)
         if tracker is not None:
-            tracker.record(self.role, cost)
+            tracker.record(
+                self.role,
+                cost,
+                queries=1,
+                prompt_tokens=int(usage.get("prompt_tokens") or 0),
+                completion_tokens=int(usage.get("completion_tokens") or 0),
+            )
 
         choices = getattr(response, "choices", None) or []
         text = choices[0].message.content if choices else None
@@ -252,14 +267,15 @@ class RoleClient:
             response = litellm.embedding(**routed)
 
         usage = _extract_usage_dict(response)
+        prompt_tokens = int(usage.get("prompt_tokens") or 0)
         cost = compute_cost_usd(
-            prompt_tokens=int(usage.get("prompt_tokens") or 0),
+            prompt_tokens=prompt_tokens,
             completion_tokens=0,
             input_per_1m=self.input_per_1m,
             reported_cost=usage.get("cost"),
         )
         if tracker is not None:
-            tracker.record(self.role, cost)
+            tracker.record(self.role, cost, queries=1, prompt_tokens=prompt_tokens)
 
         vectors = [item.embedding for item in response.data]
         metadata = {

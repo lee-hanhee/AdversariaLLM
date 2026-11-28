@@ -21,6 +21,8 @@ class RunConfig:
     dataset_params: Any
     attack_params: Any
     defense_params: Any = None
+    seed: int | None = None
+    budget: dict[str, Any] | None = None
 
 
 def filter_config(
@@ -31,12 +33,13 @@ def filter_config(
     save_dir: str | Path = "outputs",
     experiment_name: str | None = None,
 ) -> RunConfig | None:
-    """Resolve config interpolations and drop prompt indices already saved on disk."""
+    """Resolve config interpolations and drop prompt indices already completed on disk."""
     for params in (
         run_config.attack_params,
         run_config.defense_params,
         run_config.dataset_params,
         run_config.model_params,
+        run_config.budget,
     ):
         if params is not None and OmegaConf.is_config(params):
             OmegaConf.resolve(params)

@@ -104,6 +104,7 @@ def judge_experiments(
                 total_completions += n_comp
 
             exp.save_judge_result(classifier, idx, step_scores)
+        exp.refresh_summary()
 
     logging.info(f"Judged {total_completions} completions with `{classifier}`")
     return total_completions
