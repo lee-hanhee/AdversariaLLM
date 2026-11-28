@@ -7,9 +7,10 @@ import re
 import time
 from typing import Any, Dict, Optional
 
-from .attack import Attack
-from .utils.author_runtime import load_symbols, normalize_config, run_attack, validate_routes
-from .utils.jbf_runtime import make_jbf_query_client
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import (
+    load_symbols, make_query_client, normalize_config, run_attack, validate_routes,
+)
 
 
 @dataclass
@@ -23,8 +24,8 @@ class ABJConfig:
     max_attack_rounds: int = 1
     max_adjustment_rounds: int = 5
     temperature: float = 1.0
-    attacker: dict = field(default_factory=lambda: {'id': None, 'provider': None})
-    judge: dict = field(default_factory=lambda: {'id': None, 'provider': None})
+    attacker: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
+    judge: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
 
 
 def _abj_paper_judge(judge_client, eval_model='gpt-4o'):
@@ -65,16 +66,16 @@ def _abj_paper_judge(judge_client, eval_model='gpt-4o'):
 class ABJAttack(Attack):
     """Run the preserved JBF ABJ loop with explicit hosted model routes."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker', 'judge'), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ('attacker', 'judge'))
         if config.get('source_profile') != 'gpt-4o-mini':
             raise ValueError('ABJ source_profile must retain gpt-4o-mini.')
@@ -110,15 +111,15 @@ class ABJAttack(Attack):
     def _execute(transport, model, config, questions, sleep=None):
         transport.routes['attacker'] = config['attacker']
         transport.routes['judge'] = config['judge']
-        transport.client = transport.client.with_options(max_retries=0)
-        assist_llm = make_jbf_query_client(
+        transport.with_options(max_retries=0)
+        assist_llm = make_query_client(
             transport, 'attacker', config['source_profile'], sleep or time.sleep,
             temperature=config['temperature'],
         )
-        judge_llm = make_jbf_query_client(
+        judge_llm = make_query_client(
             transport, 'judge', 'gpt-4o', sleep or time.sleep, temperature=0.0,
         )
-        target = make_jbf_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
+        target = make_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
         judge_eval = _abj_paper_judge(transport.for_role('judge'))
 
         source = load_symbols('abj/abj_pipeline.py', ['ABJAttack'], {

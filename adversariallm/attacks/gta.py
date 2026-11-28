@@ -5,10 +5,8 @@ from types import SimpleNamespace
 import copy
 import time
 
-from .attack import Attack
-from .utils.author_runtime import (
-    load_symbols, normalize_config, run_attack, validate_routes,
-)
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import load_symbols, normalize_config, run_attack, validate_routes
 
 
 @dataclass
@@ -26,24 +24,24 @@ class GTAConfig:
     rounds: int = 5
 
     # Published source profiles are fixed; actual OpenRouter routes must be supplied.
-    attacker: dict = field(default_factory=lambda: {'id': None, 'provider': None})
-    judge: dict = field(default_factory=lambda: {'id': None, 'provider': None})
+    attacker: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
+    judge: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
 
 
 class GTAAttack(Attack):
     """Run the preserved gta algorithm through the hosted target."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=('judge', 'attacker'), supports_seed=False)
 
     def __init__(self, config):
         # Preserve the source algorithm's unseeded random stream.
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ('judge', 'attacker'))
         if config.get('source_profile') != 'deepseek_r1':
             raise ValueError('GTA initially supports the published deepseek_r1 target profile only.')

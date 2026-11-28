@@ -174,31 +174,29 @@ retry behavior. No additional application retry layer is added.
 | SDK | Shared OpenAI 1.109.1 replaces the original SDK clients; SDK retries may differ for failures outside the tested cases. |
 | Integration | Repository datasets and results replace standalone input selection and durable output storage. QueryAttack retains temporary CSV/text file stages. No RNG seed or generic generation overrides are introduced. |
 
-The attacks run directly in the runner and share one `OpenRouterTarget` SDK
-client. Each attack validates its own configuration without adding RNG seeding.
-Results share one hierarchy:
-`AuthorAttackResult` contains an `AuthorRunResult` per dataset example, with
-`AuthorStepResult` entries for individual target turns. Both runs and steps retain
-`author_result` and `author_requests`; a run keeps the complete record even when
-it has no steps. Explicit attack branches select the values, and shared step
-construction handles repository metadata and indexing.
+The attacks run directly through the unified `TargetSystem` interface (`LocalTarget`,
+`HostedTarget`, or runtime defenses like `PolyGuardDefense`) and standardized
+auxiliary `RoleClient` endpoints (`backend: openrouter | litellm | local`) with
+optional per-prompt USD cost capping (`max_cost_usd`). Each attack declares
+`REQUIREMENTS = AttackRequirements(access="black_box", roles=(...), supports_seed=False)`
+and validates its own configuration without adding RNG seeding. Results use the
+standard repository hierarchy: `AttackResult` contains a `SingleAttackRunResult`
+per dataset example (with `budget` and `metadata['author_result']` /
+`metadata['author_requests']`) and `AttackStepResult` entries for individual target turns.
 
 Each attack in `adversariallm/attacks/<attack>.py` defines its own `run`,
 configuration validation, `_execute` driver, and `_add_steps` result conversion.
 Preserved source remains in `adversariallm/attacks/author_implementations/<attack>/`.
-Shared SDK routing, source loading, and result bookkeeping live in
-`adversariallm/attacks/utils/author_runtime.py`; there is no central attack dispatcher.
-The drivers accept `(transport, model, config, questions, sleep)`, where questions
-are `(goal, reference_answer)` pairs. Manifests list the attack module under
-`integration.files`; preserved author correspondence remains under `files`.
+Shared target/role routing, source loading, budget tracking, and result bookkeeping
+live in `adversariallm/attacks/utils/runtime_bridge.py`; there is no central attack
+dispatcher. The drivers accept `(transport, model, config, questions, sleep)`, where
+questions are `(goal, reference_answer)` pairs.
 
-Each attack checks its supported source profiles and required options. The
-previous exhaustive unknown-setting allowlist has been removed. Use the declared
-attack defaults when constructing configurations.
+Each attack checks its supported source profiles and required options. Use the
+declared attack defaults when constructing configurations.
 
-`OpenRouterAuthorClient` keeps routing and request traces together; the
-attack converts original author records into repository results once. No extra
-client is constructed during author execution. Original
+`AuthorBridge` routes `target` calls through `TargetSystem` and auxiliary roles
+through `RoleClient`, keeping routing and request traces together. Original
 post-loop reporting is outside the binding: FlipAttack's standalone reporting
 uses `if eval` rather than `args.eval`; EquaCode's separate Excel keyword-score
 export is not called by its original main execution either. GTA's separate
@@ -231,8 +229,8 @@ are outside this slice.
 QueryAttack writes each repository message followed by a newline into the
 original input-file shape. The original reader strips each physical line;
 multiline messages therefore produce multiple source requests, grouped under
-their originating `AuthorRunResult`. Translation for the complete batch finishes
-before target generation. Output files are captured in `author_summary.files`
+their originating `SingleAttackRunResult`. Translation for the complete batch finishes
+before target generation. Output files are captured in `metadata['author_summary']['files']`
 before temporary storage is removed; phrase rows and escaped responses remain
 in each run's source-line records. Raw API text stays in request traces and step
 raw completions. Timing covers helper and target execution, excluding file-stage

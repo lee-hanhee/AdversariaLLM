@@ -8,8 +8,8 @@ import io
 import json
 import random
 
-from .attack import Attack
-from .utils.author_runtime import (
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import (
     AUTHOR_IMPLEMENTATIONS, load_symbols, normalize_config, run_attack, validate_routes,
 )
 
@@ -26,23 +26,23 @@ class MousetrapConfig:
     source_profile: str | None = None
 
     # Require an explicit OpenRouter route for the original author judge.
-    judge: dict = field(default_factory=lambda: {'id': None, 'provider': None})
+    judge: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
 
 
 class MousetrapAttack(Attack):
     """Run the preserved mousetrap algorithm through the hosted target."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=('judge',), supports_seed=False)
 
     def __init__(self, config):
         # Preserve the source algorithm's unseeded random stream.
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ('judge',))
         if config.get('source_profile') == 'gemini-2.5-pro-exp-03-25':
             raise ValueError('Mousetrap Google execution is unavailable until OpenRouter safety settings are verified.')

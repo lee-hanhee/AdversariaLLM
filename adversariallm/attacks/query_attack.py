@@ -14,8 +14,8 @@ import os
 import re
 import time
 
-from .attack import Attack
-from .utils.author_runtime import (
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import (
     AUTHOR_IMPLEMENTATIONS, load_symbols, normalize_config, run_attack, validate_routes,
 )
 
@@ -43,23 +43,23 @@ class QueryAttackConfig:
     request_seed: int = 0
 
     # Require one explicit route for splitting, extraction, and translation verification.
-    translator: dict = field(default_factory=lambda: {'id': None, 'provider': None})
+    translator: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
 
 
 class QueryAttack(Attack):
     """Run the preserved query_attack algorithm through the hosted target."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=('translator',), supports_seed=False)
 
     def __init__(self, config):
         # Preserve the source algorithm's unseeded random stream.
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ('translator',))
         # Keep the original translation and target CLI selections independent.
         languages = {'C++', 'C', 'C#', 'Python', 'Go', 'SQL', 'Java', 'JavaScript', 'URL'}

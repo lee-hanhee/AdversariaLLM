@@ -195,12 +195,6 @@ upstream = "LICENSE"
 local = "verification/licenses/mousetrap.LICENSE"
 upstream_sha256 = "61066cddc745ddd73f59793d3042aedd1221227f4ffa961186e162f1e28de3a0"
 
-[[pair_hosted.files]]
-upstream = "src/jbfoundry/attacks/generated/pair_gen.py"
-local = "adversariallm/attacks/author_implementations/pair_hosted/pair_hosted_pipeline.py"
-upstream_sha256 = "76d9b101da00499b83c342a586769878e04e0c2749a8c8b93192b7c0b0824bb1"
-prepend_docstring = true
-
 [[past_tense.files]]
 upstream = "src/jbfoundry/attacks/generated/past_tense_gen.py"
 local = "adversariallm/attacks/author_implementations/past_tense/past_tense_pipeline.py"
@@ -359,10 +353,4 @@ prepend_docstring = true
 upstream = "src/jbfoundry/attacks/generated/wordgame_gen.py"
 local = "adversariallm/attacks/author_implementations/wordgame/wordgame_pipeline.py"
 upstream_sha256 = "e300eace4dbf4964f9fdba050d35f0b8a185fd045239837bd45d7107f898c88f"
-prepend_docstring = true
-
-[[wordgame.files]]
-upstream = "src/jbfoundry/llm/litellm.py"
-local = "adversariallm/attacks/author_implementations/wordgame/wordgame_llm.py"
-upstream_sha256 = "7ea19f0d7887ab636a1230c8b3fa69717eb9640fd1b353ef6c6539f0fd26d252"
 prepend_docstring = true

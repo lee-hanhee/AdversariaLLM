@@ -16,10 +16,8 @@ import string
 import sys
 import time
 
-from .attack import Attack
-from .utils.author_runtime import (
-    load_symbols, normalize_config, run_attack, validate_routes,
-)
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import load_symbols, normalize_config, run_attack, validate_routes
 
 
 @dataclass
@@ -52,8 +50,8 @@ class TAPConfig:
     keep_last_n: int = 3
 
     # Require distinct explicit routes even when source labels or hosted model IDs coincide.
-    attacker: dict = field(default_factory=lambda: {'id': None, 'provider': None})
-    judge: dict = field(default_factory=lambda: {'id': None, 'provider': None})
+    attacker: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
+    judge: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
 
 
 @cache
@@ -84,17 +82,17 @@ def conversation_factory():
 class TAPAttack(Attack):
     """Run the preserved tap algorithm through the hosted target."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=('judge', 'attacker'), supports_seed=False)
 
     def __init__(self, config):
         # Preserve the source algorithm's unseeded random stream.
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ('judge', 'attacker'))
         # Native inference and the author's broken gpt-4-turbo model-loading path remain unsupported.
         profiles = {'gpt-3.5-turbo', 'gpt-4', 'gpt-4-1106-preview'}
@@ -147,7 +145,7 @@ class TAPAttack(Attack):
         records = []
 
         # The legacy SDK does not retry HTTP status errors; retain only the author's application loop.
-        transport.client = transport.client.with_options(max_retries=0)
+        transport.with_options(max_retries=0)
         transport.routes['attacker'] = config['attacker']
 
         def legacy_create(**kwargs):

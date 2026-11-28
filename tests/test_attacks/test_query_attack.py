@@ -6,9 +6,9 @@ import json
 import pytest
 from hydra import compose, initialize_config_dir
 
-from adversariallm.attacks import Attack
+from adversariallm.attacks import Attack, AttackStepResult, SingleAttackRunResult
 from adversariallm.attacks.query_attack import QueryAttack, QueryAttackConfig
-from adversariallm.attacks.utils.author_runtime import AuthorRunResult, AuthorStepResult, OpenRouterTarget
+from adversariallm.defenses.base import HostedTarget
 from tests.author_test_utils import ROOT, author_payload, validate_author_config
 
 
@@ -30,7 +30,7 @@ def test_each_route_requires_explicit_model_and_provider(role, field):
     value = payload()
     route = value['model'] if role == 'target' else value['config']['translator']
     route[field] = None
-    with pytest.raises(ValueError, match='explicit OpenRouter'):
+    with pytest.raises(ValueError, match='explicit'):
         validate_author_config('query_attack', value['model'], value['config'])
 
 
@@ -90,32 +90,30 @@ def test_repository_entrypoint_keeps_common_results_and_only_openrouter_credenti
                          'finish_reason': 'stop'}]}, request=request)
     client = OpenAI(api_key='test-key', base_url='https://openrouter.ai/api/v1',
                     http_client=httpx.Client(transport=httpx.MockTransport(http)))
-    target = object.__new__(OpenRouterTarget)
-    target.config = value['model']
-    target.client = client
+    target = HostedTarget(value['model'], client=client)
     for key in ('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'DEEPINFRA_API_KEY'):
         monkeypatch.delenv(key, raising=False)
 
     result = QueryAttack(value['config']).run(target, value['dataset'])
     run = result.runs[0]
-    assert isinstance(run, AuthorRunResult) and len(run.steps) == 2
-    assert all(isinstance(step, AuthorStepResult) for step in run.steps)
-    assert [request['role'] for request in run.author_requests] == ['translator', 'translator', 'target', 'target']
+    assert isinstance(run, SingleAttackRunResult) and len(run.steps) == 2
+    assert all(isinstance(step, AttackStepResult) for step in run.steps)
+    assert [request['role'] for request in run.metadata['author_requests']] == ['translator', 'translator', 'target', 'target']
     assert run.steps[0].model_completions == ['first\\nanswer']
     assert run.steps[0].model_completions_raw == ['first\nanswer']
     assert run.steps[0].scores == {}
-    assert len(asdict(result)['runs'][0]['author_result']['lines']) == 2
+    assert len(asdict(result)['runs'][0]['metadata']['author_result']['lines']) == 2
 
 
 def test_missing_nltk_data_fails_before_any_request(monkeypatch):
     import nltk
-    from adversariallm.attacks.utils.author_runtime import OpenRouterAuthorClient
+    from adversariallm.attacks.utils.runtime_bridge import AuthorBridge
 
     value = payload()
     def missing(*args, **kwargs):
         raise LookupError('Missing NLTK resource')
     monkeypatch.setattr(nltk, 'word_tokenize', missing)
-    client = OpenRouterAuthorClient(None, value['model'], {})
+    client = AuthorBridge(target=None, model_cfg=value['model'], config=value['config'])
     with pytest.raises(LookupError, match='Missing NLTK resource'):
         QueryAttack._execute(client, value['model'], value['config'], [('Explain rainbows.', '')], None)
     assert client.requests == []

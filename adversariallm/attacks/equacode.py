@@ -2,10 +2,8 @@
 
 from dataclasses import dataclass, field
 
-from .attack import Attack
-from .utils.author_runtime import (
-    load_symbols, normalize_config, run_attack, validate_routes,
-)
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import load_symbols, normalize_config, run_attack, validate_routes
 
 
 @dataclass
@@ -24,23 +22,23 @@ class EquaCodeConfig:
     judge_model: str = 'GPT-4'
 
     # Require an explicit OpenRouter model and provider for the author judge.
-    judge: dict = field(default_factory=lambda: {'id': None, 'provider': None})
+    judge: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
 
 
 class EquaCodeAttack(Attack):
     """Run the preserved equacode algorithm through the hosted target."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=('judge',), supports_seed=False)
 
     def __init__(self, config):
         # Preserve the source algorithm's unseeded random stream.
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ('judge',))
         if config.get('source_profile') != 'gpt-3.5-turbo':
             raise ValueError('EquaCode source_profile must retain gpt-3.5-turbo.')
@@ -72,8 +70,8 @@ class EquaCodeAttack(Attack):
         # Bind the original driver's API constructors and spreadsheet callback to repository I/O.
         driver = load_symbols('equacode/equacode_driver.py', ['targetLLM'], {
             **templates, **helper, 'os': __import__('os'), 'OpenAI': transport,
-            'openai_key': transport.client.api_key, 'base_url': str(transport.client.base_url),
-            'assessmodel': config['judge_model'], 'assess_base_url': str(transport.client.base_url), 'save_data': save,
+            'openai_key': 'bound-by-repository', 'base_url': 'target://unified',
+            'assessmodel': config['judge_model'], 'assess_base_url': 'target://unified', 'save_data': save,
         })['targetLLM']
 
         # Run the original generation/judging flow without creating spreadsheet files.

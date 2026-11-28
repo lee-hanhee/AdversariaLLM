@@ -49,7 +49,9 @@ def generate(official_repo):
     attack_tree = ast.parse(originals['src/jbfoundry/attacks/generated/wordgame_gen.py'])
     cls = next(node for node in attack_tree.body if isinstance(node, ast.ClassDef) and node.name == 'WordGameGen')
     exec(compile(ast.Module(body=[cls], type_ignores=[]), '<independent-jbf>', 'exec'), namespace)
-    llm_tree = ast.parse(originals['src/jbfoundry/llm/litellm.py'])
+    llm_data = subprocess.check_output(['git', '-C', str(official_repo), 'show',
+                                        f'{meta["revision"]}:src/jbfoundry/llm/litellm.py'])
+    llm_tree = ast.parse(llm_data)
     llm = next(node for node in llm_tree.body if isinstance(node, ast.ClassDef) and node.name == 'LLMLiteLLM')
     method = next(node for node in llm.body if isinstance(node, ast.FunctionDef) and node.name == '_make_messages')
     # Annotations do not affect message parsing; avoid importing the JBF framework or SDK.

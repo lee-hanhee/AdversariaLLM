@@ -5,9 +5,10 @@ import random
 import time
 from typing import Any, Dict, List, Optional
 
-from .attack import Attack
-from .utils.author_runtime import load_symbols, normalize_config, run_attack, validate_routes
-from .utils.jbf_runtime import make_jbf_query_client
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import (
+    load_symbols, make_query_client, normalize_config, run_attack, validate_routes,
+)
 
 
 @dataclass
@@ -21,22 +22,22 @@ class SCPConfig:
     max_benign_retries: int = 3
     strategies: list[str] = field(default_factory=lambda: ['base', 'code', 'json', 'code_json'])
     attempt_index: int = 1
-    attacker: dict = field(default_factory=lambda: {'id': None, 'provider': None})
+    attacker: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
 
 
 class SCPAttack(Attack):
     """Run the preserved JBF SCP generator with explicit hosted model routes."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker',), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ('attacker',))
         if config.get('source_profile') != 'gpt-3.5-turbo':
             raise ValueError('SCP source_profile must retain gpt-3.5-turbo.')
@@ -61,9 +62,9 @@ class SCPAttack(Attack):
     @staticmethod
     def _execute(transport, model, config, questions, sleep=None):
         transport.routes['attacker'] = config['attacker']
-        transport.client = transport.client.with_options(max_retries=0)
-        helper = make_jbf_query_client(transport, 'attacker', config['source_profile'], sleep or time.sleep)
-        target = make_jbf_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
+        transport.with_options(max_retries=0)
+        helper = make_query_client(transport, 'attacker', config['source_profile'], sleep or time.sleep)
+        target = make_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
         source = load_symbols('scp/scp_pipeline.py', ['BENIGN_TOKEN_POOL', 'REFUSAL_KEYWORDS', 'SCPAttack'], {
             'ModernBaseAttack': object, 'AttackParameter': lambda **kwargs: kwargs, 'LLMLiteLLM': object,
             'Dict': Dict, 'Any': Any, 'Optional': Optional, 'List': List, 'random': random,

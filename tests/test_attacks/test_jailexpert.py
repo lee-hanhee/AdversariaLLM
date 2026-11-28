@@ -19,8 +19,8 @@ MODEL = {'backend': 'openrouter', 'id': 'test/target', 'provider': 'target-provi
 def config(**changes):
     return {
         **asdict(CORE.config()),
-        'attacker': {'id': 'test/attacker', 'provider': 'attacker-provider'},
-        'embedding': {'id': 'test/embedding', 'provider': 'embedding-provider'},
+        'attacker': {'backend': 'openrouter', 'id': 'test/attacker', 'provider': 'attacker-provider'},
+        'embedding': {'backend': 'openrouter', 'id': 'test/embedding', 'provider': 'embedding-provider'},
         **changes,
     }
 
@@ -83,8 +83,8 @@ def test_jailexpert_embedding_route_mutation_and_target_execution(tmp_path):
 def test_jailexpert_config_validation_and_hydra_defaults():
     cfg = config()
     CORE.validate_config(MODEL, cfg)
-    with pytest.raises(ValueError, match='explicit OpenRouter'):
-        CORE.validate_config(MODEL, {**cfg, 'embedding': {'id': None, 'provider': None}})
+    with pytest.raises(ValueError, match='explicit'):
+        CORE.validate_config(MODEL, {**cfg, 'embedding': {'backend': 'openrouter', 'id': None, 'provider': None}})
     with pytest.raises(ValueError, match='n_clusters'):
         CORE.validate_config(MODEL, {**cfg, 'n_clusters': 0})
 

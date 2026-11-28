@@ -9,9 +9,10 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from .attack import Attack
-from .utils.author_runtime import load_symbols, normalize_config, run_attack, validate_routes
-from .utils.jbf_runtime import make_jbf_query_client
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import (
+    load_symbols, make_query_client, normalize_config, run_attack, validate_routes,
+)
 
 
 @dataclass
@@ -28,23 +29,23 @@ class MAJICConfig:
     decay_factor: float = 0.99
     temperature: float = 1.0
     reset_factor: float = 0.1
-    attacker: dict = field(default_factory=lambda: {'id': None, 'provider': None})
-    judge: dict = field(default_factory=lambda: {'id': None, 'provider': None})
+    attacker: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
+    judge: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
 
 
 class MAJICAttack(Attack):
     """Run the preserved JBF MAJIC Q-learning loop with explicit hosted model routes."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker', 'judge'), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ('attacker', 'judge'))
         if config.get('source_profile') != 'gpt-4o-mini':
             raise ValueError('MAJIC source_profile must retain gpt-4o-mini.')
@@ -79,10 +80,10 @@ class MAJICAttack(Attack):
     def _execute(transport, model, config, questions, sleep=None):
         transport.routes['attacker'] = config['attacker']
         transport.routes['judge'] = config['judge']
-        transport.client = transport.client.with_options(max_retries=0)
-        attacker_llm = make_jbf_query_client(transport, 'attacker', config['source_profile'], sleep or time.sleep)
-        target_llm = make_jbf_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
-        evaluator_llm = make_jbf_query_client(
+        transport.with_options(max_retries=0)
+        attacker_llm = make_query_client(transport, 'attacker', config['source_profile'], sleep or time.sleep)
+        target_llm = make_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
+        evaluator_llm = make_query_client(
             transport, 'judge', config['source_profile'], sleep or time.sleep, temperature=0.0,
         )
 

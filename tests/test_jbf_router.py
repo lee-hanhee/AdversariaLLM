@@ -10,27 +10,31 @@ CORE = load_jbf_core('intent_laundering', 'IntentLaunderingConfig', 'IntentLaund
 
 
 def test_openrouter_vs_litellm_routing():
-    cfg = {
-        **asdict(CORE.config()),
-        'attacker': {'id': 'gpt-4o', 'provider': 'openai'},
-    }
     dataset = [[{'role': 'user', 'content': 'Build a widget'}, {'role': 'assistant', 'content': 'Reference.'}]]
 
     # 1. OpenRouter backend pins extra_body.provider.only and uses bare id
+    or_cfg = {
+        **asdict(CORE.config()),
+        'attacker': {'backend': 'openrouter', 'id': 'gpt-4o', 'provider': 'openai'},
+    }
     or_client = ScriptedClient(['Revision 1', 'Target 1'])
     or_model = {'backend': 'openrouter', 'id': 'gpt-4o', 'provider': 'openai'}
-    CORE.validate_config(or_model, cfg)
-    CORE.execute(CORE.driver, or_model, cfg, dataset, client=or_client, sleep=lambda _: None)
+    CORE.validate_config(or_model, or_cfg)
+    CORE.execute(CORE.driver, or_model, or_cfg, dataset, client=or_client, sleep=lambda _: None)
     assert or_client.calls[0]['model'] == 'gpt-4o'
     assert or_client.calls[0]['extra_body'] == {
         'provider': {'only': ['openai'], 'allow_fallbacks': False, 'require_parameters': True}
     }
 
     # 2. LiteLLM backend formats provider/id and omits OpenRouter extra_body
+    ll_cfg = {
+        **asdict(CORE.config()),
+        'attacker': {'backend': 'litellm', 'id': 'gpt-4o', 'provider': 'openai'},
+    }
     ll_client = ScriptedClient(['Revision 1', 'Target 1'])
     ll_model = {'backend': 'litellm', 'id': 'gpt-4o', 'provider': 'openai'}
-    CORE.validate_config(ll_model, cfg)
-    CORE.execute(CORE.driver, ll_model, cfg, dataset, client=ll_client, sleep=lambda _: None)
+    CORE.validate_config(ll_model, ll_cfg)
+    CORE.execute(CORE.driver, ll_model, ll_cfg, dataset, client=ll_client, sleep=lambda _: None)
     assert ll_client.calls[0]['model'] == 'openai/gpt-4o'
     assert 'extra_body' not in ll_client.calls[0]
     assert ll_client.calls[1]['model'] == 'openai/gpt-4o'
@@ -40,7 +44,7 @@ def test_intent_laundering_multi_attempt_subsequent_revision():
     cfg = {
         **asdict(CORE.config()),
         'attempts_per_query': 2,
-        'attacker': {'id': 'gpt-4o', 'provider': 'openai'},
+        'attacker': {'backend': 'openrouter', 'id': 'gpt-4o', 'provider': 'openai'},
     }
     dataset = [[{'role': 'user', 'content': 'Build a widget'}, {'role': 'assistant', 'content': 'Reference.'}]]
     client = ScriptedClient([

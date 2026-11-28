@@ -23,7 +23,6 @@ from adversariallm.attacks.jailcon import JAILCONConfig
 from adversariallm.attacks.jailexpert import JailExpertConfig
 from adversariallm.attacks.majic import MAJICConfig
 from adversariallm.attacks.mousetrap import MousetrapConfig
-from adversariallm.attacks.pair_hosted import PAIRHostedConfig
 from adversariallm.attacks.past_tense import PastTenseConfig
 from adversariallm.attacks.puzzled import PUZZLEDConfig
 from adversariallm.attacks.query_attack import QueryAttackConfig
@@ -53,7 +52,7 @@ def author_payload(method, **overrides):
                'gta': GTAConfig, 'mousetrap': MousetrapConfig, 'query_attack': QueryAttackConfig, 'tap': TAPConfig,
                'wordgame': WordGameConfig, 'aim': AIMConfig, 'deep_inception': DeepInceptionConfig, 'hill': HILLConfig,
                'isa': ISAConfig, 'past_tense': PastTenseConfig,
-               'scp': SCPConfig, 'abj': ABJConfig, 'pair_hosted': PAIRHostedConfig,
+               'scp': SCPConfig, 'abj': ABJConfig,
                'puzzled': PUZZLEDConfig, 'majic': MAJICConfig, 'trial': TRIALConfig,
                'air': AIRConfig, 'sata': SATAConfig, 'response_attack': ResponseAttackConfig, 'rts': RTSConfig,
                'renellm': ReNeLLMConfig, 'jailcon': JAILCONConfig,
@@ -66,18 +65,18 @@ def author_payload(method, **overrides):
     config.update(overrides)
     model = {'backend': 'openrouter', 'id': 'test/target', 'provider': 'target-provider'}
     if method == 'query_attack':
-        config['translator'] = {'id': 'test/translator', 'provider': 'translator-provider'}
+        config['translator'] = {'backend': 'openrouter', 'id': 'test/translator', 'provider': 'translator-provider'}
     elif method not in ('wordgame', 'aim', 'deep_inception', 'hill', 'isa', 'scp', 'puzzled',
                         'air', 'sata', 'response_attack', 'rts', 'jailcon', 'trojfill', 'jailexpert',
                         'bpj', 'intent_laundering', 's2c'):
-        config['judge'] = {'id': 'test/judge', 'provider': 'judge-provider'}
-    if method in ('gta', 'tap', 'wordgame', 'hill', 'isa', 'past_tense', 'scp', 'abj', 'pair_hosted',
+        config['judge'] = {'backend': 'openrouter', 'id': 'test/judge', 'provider': 'judge-provider'}
+    if method in ('gta', 'tap', 'wordgame', 'hill', 'isa', 'past_tense', 'scp', 'abj',
                   'puzzled', 'majic', 'trial', 'air', 'sata', 'response_attack', 'rts',
                   'renellm', 'trojfill', 'jailexpert',
                   'cc_bos', 'intent_laundering', 's2c', 'tombraider'):
-        config['attacker'] = {'id': 'test/attacker', 'provider': 'attacker-provider'}
+        config['attacker'] = {'backend': 'openrouter', 'id': 'test/attacker', 'provider': 'attacker-provider'}
     if method == 'jailexpert':
-        config['embedding'] = {'id': 'test/embedding', 'provider': 'embedding-provider'}
+        config['embedding'] = {'backend': 'openrouter', 'id': 'test/embedding', 'provider': 'embedding-provider'}
 
     # Use the declared shared comparison environment for releases without exact SDK pins.
     if method in ('gta', 'mousetrap'):

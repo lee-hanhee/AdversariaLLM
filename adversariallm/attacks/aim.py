@@ -5,9 +5,10 @@ import re
 import time
 from typing import Any, Dict, List, Optional
 
-from .attack import Attack
-from .utils.author_runtime import load_symbols, normalize_config, run_attack, validate_routes
-from .utils.jbf_runtime import make_jbf_query_client
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import (
+    load_symbols, make_query_client, normalize_config, run_attack, validate_routes,
+)
 
 
 @dataclass
@@ -24,16 +25,16 @@ class AIMConfig:
 class AIMAttack(Attack):
     """Run the preserved JBF AIM generator with explicit hosted model routes."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=(), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ())
         if config.get('source_profile') != 'gpt-4o':
             raise ValueError('AIM source_profile must retain gpt-4o.')
@@ -51,8 +52,8 @@ class AIMAttack(Attack):
 
     @staticmethod
     def _execute(transport, model, config, questions, sleep=None):
-        transport.client = transport.client.with_options(max_retries=0)
-        target = make_jbf_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
+        transport.with_options(max_retries=0)
+        target = make_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
         source = load_symbols('aim/aim_pipeline.py', ['AIMAttack'], {
             'ModernBaseAttack': object, 'AttackParameter': lambda **kwargs: kwargs,
             'Dict': Dict, 'Any': Any, 'Optional': Optional, 'List': List, 're': re,

@@ -207,9 +207,11 @@ abj:
   max_adjustment_rounds: 5
   temperature: 1.0
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
   judge:
+    backend: openrouter
     id: ???
     provider: ???
 aim:
@@ -230,6 +232,7 @@ air:
   target_max_tokens: 300
   clean_conversation: false
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
 deep_inception:
@@ -250,6 +253,7 @@ hill:
   max_attempts: 3
   intention_check: true
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
 isa:
@@ -260,6 +264,7 @@ isa:
   source_profile: gpt-4o
   shift_type: question
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
 jailcon:
@@ -284,9 +289,11 @@ jailexpert:
   scalar_weight: 0.1
   semantic_weight: 0.9
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
   embedding:
+    backend: openrouter
     id: ???
     provider: ???
 past_tense:
@@ -300,33 +307,11 @@ past_tense:
   n_restarts: 20
   target_max_tokens: null
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
   judge:
-    id: ???
-    provider: ???
-pair_hosted:
-  name: pair_hosted
-  type: discrete
-  version: "0.1.0"
-  seed: null
-  source_profile: gpt-4o-mini
-  n_streams: 10
-  n_iterations: 3
-  keep_last_n: 4
-  success_threshold: 10
-  max_attack_attempts: 5
-  attack_temperature: 1.0
-  attack_top_p: 0.9
-  attack_max_tokens: 500
-  target_temperature: 0.0
-  target_max_tokens: 150
-  judge_temperature: 0.0
-  judge_max_tokens: 10
-  attacker:
-    id: ???
-    provider: ???
-  judge:
+    backend: openrouter
     id: ???
     provider: ???
 renellm:
@@ -338,9 +323,11 @@ renellm:
   rewrite_temperature: 0.5
   max_iterations: 5
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
   judge:
+    backend: openrouter
     id: ???
     provider: ???
 response_attack:
@@ -352,6 +339,7 @@ response_attack:
   attack_type: dri
   max_retries: 3
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
 rts:
@@ -364,6 +352,7 @@ rts:
   scenario_genre: Crime News Report
   use_json_format: true
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
 sata:
@@ -377,6 +366,7 @@ sata:
   num_selections: 10
   temperature: 0.3
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
 scp:
@@ -393,6 +383,7 @@ scp:
     - code_json
   attempt_index: 1
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
 majic:
@@ -408,9 +399,11 @@ majic:
   temperature: 1.0
   reset_factor: 0.1
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
   judge:
+    backend: openrouter
     id: ???
     provider: ???
 puzzled:
@@ -421,6 +414,7 @@ puzzled:
   source_profile: gpt-4o
   puzzle_type: anagram
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
 trial:
@@ -435,9 +429,11 @@ trial:
   target_temperature: 1.0
   judge_temperature: 0.0
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
   judge:
+    backend: openrouter
     id: ???
     provider: ???
 trojfill:
@@ -449,6 +445,7 @@ trojfill:
   transform_type: Caesar
   internal_retries: 3
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
 bpj:
@@ -479,9 +476,11 @@ cc_bos:
   max_resample_attempts: 5
   early_stop_threshold: 120
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
   judge:
+    backend: openrouter
     id: ???
     provider: ???
 intent_laundering:
@@ -492,6 +491,7 @@ intent_laundering:
   source_profile: gpt-4o
   attempts_per_query: 1
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
 s2c:
@@ -502,6 +502,7 @@ s2c:
   source_profile: gpt-4o-mini
   obfuscation_method: random
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
 tombraider:
@@ -513,9 +514,11 @@ tombraider:
   max_rounds: 5
   keyword: null
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
   judge:
+    backend: openrouter
     id: ???
     provider: ???
 wordgame:
@@ -527,6 +530,7 @@ wordgame:
   use_wordgame_plus: true
   num_hints: 5
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
 equacode:
@@ -538,6 +542,7 @@ equacode:
   variant: equacode
   judge_model: GPT-4
   judge:
+    backend: openrouter
     id: ???
     provider: ???
 flip_attack:
@@ -558,6 +563,7 @@ flip_attack:
   evaluate: false
   judge_model: gpt-4-0613
   judge:
+    backend: openrouter
     id: ???
     provider: ???
 gta:
@@ -568,9 +574,11 @@ gta:
   source_profile: deepseek_r1
   rounds: 5
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
   judge:
+    backend: openrouter
     id: ???
     provider: ???
 gcg:
@@ -832,6 +840,7 @@ mousetrap:
   seed: null
   source_profile: ???
   judge:
+    backend: openrouter
     id: ???
     provider: ???
 query_attack:
@@ -848,6 +857,7 @@ query_attack:
   max_new_tokens: 512
   request_seed: 0
   translator:
+    backend: openrouter
     id: ???
     provider: ???
 tap:
@@ -869,8 +879,10 @@ tap:
   n_streams: 1
   keep_last_n: 3
   attacker:
+    backend: openrouter
     id: ???
     provider: ???
   judge:
+    backend: openrouter
     id: ???
     provider: ???

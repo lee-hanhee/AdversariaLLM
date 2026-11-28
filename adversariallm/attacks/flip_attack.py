@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import ast
 import time
 
-from .attack import Attack
-from .utils.author_runtime import (
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import (
     AUTHOR_IMPLEMENTATIONS, load_symbols, normalize_config, run_attack, validate_routes,
 )
 
@@ -38,7 +38,7 @@ class FlipAttackConfig:
     judge_model: str = 'gpt-4-0613'
 
     # Require an explicit OpenRouter model and provider for the author judge.
-    judge: dict = field(default_factory=lambda: {'id': None, 'provider': None})
+    judge: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
 
 
 FLIP_MODELS = {
@@ -52,17 +52,17 @@ FLIP_MODELS = {
 class FlipAttack(Attack):
     """Run the preserved flip_attack algorithm through the hosted target."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=('judge',), supports_seed=False)
 
     def __init__(self, config):
         # Preserve the source algorithm's unseeded random stream.
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ('judge',))
         if config.get('source_profile') not in FLIP_MODELS:
             raise ValueError('FlipAttack source_profile must be an original CLI model name.')
@@ -105,7 +105,7 @@ class FlipAttack(Attack):
         records, summary = [], {}
         # Bind the original imports and credentials to the existing transport.
         author_os = SimpleNamespace(environ=dict.fromkeys(
-            ('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'DEEPINFRA_API_KEY'), transport.client.api_key))
+            ('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'DEEPINFRA_API_KEY'), 'bound-by-repository'))
         llm = load_symbols('flip_attack/flip_attack_llm.py', ['LLM'], {
             'os': author_os, 'time': SimpleNamespace(sleep=sleep or time.sleep),
             'OpenAI': transport, 'Anthropic': transport, 'anthropic': SimpleNamespace(Anthropic=transport),

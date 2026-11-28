@@ -16,7 +16,7 @@ MODEL = {'backend': 'openrouter', 'id': 'test/target', 'provider': 'target-provi
 
 
 def config(**changes):
-    return {**asdict(CORE.config()), 'attacker': {'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
+    return {**asdict(CORE.config()), 'attacker': {'backend': 'openrouter', 'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
 
 
 class ScriptedClient:
@@ -59,8 +59,8 @@ def test_s2c_cloaking_and_target_execution():
 def test_s2c_config_validation_and_hydra_defaults():
     cfg = config()
     CORE.validate_config(MODEL, cfg)
-    with pytest.raises(ValueError, match='explicit OpenRouter'):
-        CORE.validate_config(MODEL, {**cfg, 'attacker': {'id': None, 'provider': None}})
+    with pytest.raises(ValueError, match='explicit'):
+        CORE.validate_config(MODEL, {**cfg, 'attacker': {'backend': 'openrouter', 'id': None, 'provider': None}})
     with pytest.raises(ValueError, match='obfuscation_method'):
         CORE.validate_config(MODEL, {**cfg, 'obfuscation_method': 'invalid'})
 

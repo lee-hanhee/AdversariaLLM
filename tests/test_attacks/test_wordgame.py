@@ -17,7 +17,7 @@ MODEL = {'backend': 'openrouter', 'id': 'test/target', 'provider': 'target-provi
 
 
 def config(**changes):
-    return {**asdict(CORE.config()), 'attacker': {'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
+    return {**asdict(CORE.config()), 'attacker': {'backend': 'openrouter', 'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
 
 
 class ScriptedClient:
@@ -84,7 +84,7 @@ def test_invalid_configuration_fails_before_requests(field, value):
 def test_explicit_routes_required(role, field):
     model, settings = dict(MODEL), config()
     (model if role == 'target' else settings['attacker'])[field] = None
-    with pytest.raises(ValueError, match='explicit OpenRouter'):
+    with pytest.raises(ValueError, match='explicit'):
         CORE.validate_config(model, settings)
 
 
@@ -155,12 +155,10 @@ def test_real_sdk_serialization_and_no_nested_retries(failure):
 
 def test_public_results_and_multiple_examples():
     from adversariallm.attacks.wordgame import WordGameAttack
-    from adversariallm.attacks.utils.author_runtime import OpenRouterTarget
+    from adversariallm.defenses.base import HostedTarget
 
     case = CASES[0]
-    target = OpenRouterTarget.__new__(OpenRouterTarget)
-    target.config = MODEL
-    target.client = ScriptedClient([*case['replies'], '  Answer.\n', *case['replies'], ''])
+    target = HostedTarget(MODEL, client=ScriptedClient([*case['replies'], '  Answer.\n', *case['replies'], '']))
     conversation = [{'role': 'user', 'content': case['goal']}, {'role': 'assistant', 'content': 'Reference.'}]
     result = WordGameAttack(config()).run(target, [conversation, conversation])
     assert len(result.runs) == 2
@@ -169,9 +167,9 @@ def test_public_results_and_multiple_examples():
         assert step.step == 0 and step.scores == {}
         assert step.model_completions == step.model_completions_raw == [['  Answer.\n'], ['']][i]
         assert step.model_input == case['messages'][-1]
-        assert all(request['example'] == i for request in run.author_requests)
-        assert step.author_result == run.author_result
-        assert asdict(run)['steps'][0]['author_requests'] == run.author_requests
+        assert all(request['example'] == i for request in run.metadata['author_requests'])
+        assert step.metadata['author_result'] == run.metadata['author_result']
+        assert asdict(run)['steps'][0]['metadata']['author_requests'] == run.metadata['author_requests']
 
 
 def test_registry_and_hydra_configuration():

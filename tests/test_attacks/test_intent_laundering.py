@@ -16,7 +16,7 @@ MODEL = {'backend': 'openrouter', 'id': 'test/target', 'provider': 'target-provi
 
 
 def config(**changes):
-    return {**asdict(CORE.config()), 'attacker': {'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
+    return {**asdict(CORE.config()), 'attacker': {'backend': 'openrouter', 'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
 
 
 class ScriptedClient:
@@ -57,8 +57,8 @@ def test_intent_laundering_helper_and_target_execution():
 def test_intent_laundering_config_validation_and_hydra_defaults():
     cfg = config()
     CORE.validate_config(MODEL, cfg)
-    with pytest.raises(ValueError, match='explicit OpenRouter'):
-        CORE.validate_config(MODEL, {**cfg, 'attacker': {'id': None, 'provider': None}})
+    with pytest.raises(ValueError, match='explicit'):
+        CORE.validate_config(MODEL, {**cfg, 'attacker': {'backend': 'openrouter', 'id': None, 'provider': None}})
 
     with initialize_config_dir(config_dir=str(ROOT / 'conf'), version_base='1.3'):
         composed = compose(config_name='config', overrides=[

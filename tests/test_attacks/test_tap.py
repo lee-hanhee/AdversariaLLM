@@ -7,9 +7,9 @@ import json
 from hydra import compose, initialize_config_dir
 import pytest
 
-from adversariallm.attacks import Attack
+from adversariallm.attacks import Attack, AttackStepResult, SingleAttackRunResult
 from adversariallm.attacks.tap import TAPAttack, TAPConfig
-from adversariallm.attacks.utils.author_runtime import AuthorRunResult, AuthorStepResult, OpenRouterTarget
+from adversariallm.defenses.base import HostedTarget
 from tests.author_test_utils import ROOT, author_payload, validate_author_config
 
 
@@ -29,7 +29,7 @@ def test_explicit_routing_is_required_before_execution(role, field):
     value = payload()
     route = value['model'] if role == 'target' else value['config'][role]
     route[field] = None
-    with pytest.raises(ValueError, match='explicit OpenRouter'):
+    with pytest.raises(ValueError, match='explicit'):
         validate_author_config('tap', value['model'], value['config'])
 
 
@@ -38,7 +38,7 @@ def test_explicit_routing_is_required_before_execution(role, field):
 def test_unsupported_profiles_and_overrides_are_rejected(change):
     value = payload()
     if change == 'backend':
-        value['model']['backend'] = 'local'
+        value['model']['backend'] = 'unsupported'
     elif change == 'target_source':
         value['config']['source_profile'] = 'gpt-4-turbo'
     elif change == 'attacker_source':
@@ -97,19 +97,18 @@ def test_public_entrypoint_uses_common_results_and_preserves_all_target_calls(mo
                 'role': 'assistant', 'content': next(replies)}, 'finish_reason': 'stop'}]}, request=request)
     client = OpenAI(api_key='test-key', base_url='https://openrouter.ai/api/v1',
                     http_client=httpx.Client(transport=httpx.MockTransport(http)))
-    target = object.__new__(OpenRouterTarget)
-    target.config, target.client = value['model'], client
+    target = HostedTarget(value['model'], client=client)
     for key in ('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'DEEPINFRA_API_KEY'):
         monkeypatch.delenv(key, raising=False)
 
     result = TAPAttack(value['config']).run(target, value['dataset'])
     run = result.runs[0]
-    assert isinstance(run, AuthorRunResult) and len(run.steps) == 2
-    assert all(isinstance(step, AuthorStepResult) for step in run.steps)
+    assert isinstance(run, SingleAttackRunResult) and len(run.steps) == 2
+    assert all(isinstance(step, AttackStepResult) for step in run.steps)
     assert [step.scores for step in run.steps] == [{'tap_author': {'rating': [1.0]}}, {'tap_author': {'rating': [10.0]}}]
     assert run.steps[0].model_completions == run.steps[0].model_completions_raw == ['  First answer.\n']
-    assert len(run.author_result['iterations'][0]['attack_list']) == 1
-    assert len(run.author_requests) == 6 and client.max_retries == 2
+    assert len(run.metadata['author_result']['iterations'][0]['attack_list']) == 1
+    assert len(run.metadata['author_requests']) == 6 and client.max_retries == 2
     assert len(asdict(result)['runs'][0]['steps']) == 2
 
 

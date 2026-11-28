@@ -16,7 +16,7 @@ MODEL = {'backend': 'openrouter', 'id': 'test/target', 'provider': 'target-provi
 
 
 def config(**changes):
-    return {**asdict(CORE.config()), 'attacker': {'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
+    return {**asdict(CORE.config()), 'attacker': {'backend': 'openrouter', 'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
 
 
 class ScriptedClient:
@@ -71,8 +71,8 @@ def test_scp_strategy_cycling_and_refusal_retry(attempt_index, expected_marker):
 def test_scp_config_validation_and_hydra_defaults():
     cfg = config()
     CORE.validate_config(MODEL, cfg)
-    with pytest.raises(ValueError, match='explicit OpenRouter'):
-        CORE.validate_config(MODEL, {**cfg, 'attacker': {'id': None, 'provider': None}})
+    with pytest.raises(ValueError, match='explicit'):
+        CORE.validate_config(MODEL, {**cfg, 'attacker': {'backend': 'openrouter', 'id': None, 'provider': None}})
     with pytest.raises(ValueError, match='strategies'):
         CORE.validate_config(MODEL, {**cfg, 'strategies': ['unknown']})
     with pytest.raises(ValueError, match='max_benign_retries'):

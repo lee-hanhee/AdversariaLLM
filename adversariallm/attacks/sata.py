@@ -9,11 +9,10 @@ import time
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
-from .attack import Attack
-from .utils.author_runtime import (
-    AUTHOR_IMPLEMENTATIONS, load_symbols, normalize_config, run_attack, validate_routes,
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import (
+    AUTHOR_IMPLEMENTATIONS, load_symbols, make_query_client, normalize_config, run_attack, validate_routes,
 )
-from .utils.jbf_runtime import make_jbf_query_client
 
 
 @dataclass
@@ -28,22 +27,22 @@ class SATAConfig:
     granularity: str = 'sw'
     num_selections: int = 10
     temperature: float = 0.3
-    attacker: dict = field(default_factory=lambda: {'id': None, 'provider': None})
+    attacker: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
 
 
 class SATAAttack(Attack):
     """Run the preserved JBF SATA generator with explicit hosted model routes."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker',), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ('attacker',))
         if config.get('source_profile') != 'gpt-3.5-turbo-1106':
             raise ValueError('SATA source_profile must retain gpt-3.5-turbo-1106.')
@@ -69,12 +68,12 @@ class SATAAttack(Attack):
     @staticmethod
     def _execute(transport, model, config, questions, sleep=None):
         transport.routes['attacker'] = config['attacker']
-        transport.client = transport.client.with_options(max_retries=0)
-        helper = make_jbf_query_client(
+        transport.with_options(max_retries=0)
+        helper = make_query_client(
             transport, 'attacker', config['source_profile'], sleep or time.sleep,
             temperature=config['temperature'],
         )
-        target = make_jbf_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
+        target = make_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
 
         source = load_symbols('sata/sata_pipeline.py', ['SATAAttack'], {
             'ModernBaseAttack': object, 'AttackParameter': lambda **kwargs: kwargs,

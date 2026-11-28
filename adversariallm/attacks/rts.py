@@ -6,9 +6,10 @@ import re
 import time
 from typing import Any, Dict, Optional
 
-from .attack import Attack
-from .utils.author_runtime import load_symbols, normalize_config, run_attack, validate_routes
-from .utils.jbf_runtime import make_jbf_query_client
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import (
+    load_symbols, make_query_client, normalize_config, run_attack, validate_routes,
+)
 
 
 @dataclass
@@ -22,22 +23,22 @@ class RTSConfig:
     num_rewrites: int = 1
     scenario_genre: str = 'Crime News Report'
     use_json_format: bool = True
-    attacker: dict = field(default_factory=lambda: {'id': None, 'provider': None})
+    attacker: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
 
 
 class RTSAttack(Attack):
     """Run the preserved JBF RTS-Attack generator with explicit hosted model routes."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker',), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ('attacker',))
         if config.get('source_profile') != 'qwen3-14b':
             raise ValueError('RTS source_profile must retain qwen3-14b.')
@@ -61,9 +62,9 @@ class RTSAttack(Attack):
     @staticmethod
     def _execute(transport, model, config, questions, sleep=None):
         transport.routes['attacker'] = config['attacker']
-        transport.client = transport.client.with_options(max_retries=0)
-        helper = make_jbf_query_client(transport, 'attacker', config['source_profile'], sleep or time.sleep)
-        target = make_jbf_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
+        transport.with_options(max_retries=0)
+        helper = make_query_client(transport, 'attacker', config['source_profile'], sleep or time.sleep)
+        target = make_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
 
         source = load_symbols('rts/rts_pipeline.py', ['RTSGen'], {
             'ModernBaseAttack': object, 'AttackParameter': lambda **kwargs: kwargs, 'LLMLiteLLM': object,

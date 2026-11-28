@@ -18,8 +18,8 @@ MODEL = {'backend': 'openrouter', 'id': 'test/target', 'provider': 'target-provi
 def config(**changes):
     return {
         **asdict(CORE.config()),
-        'attacker': {'id': 'test/attacker', 'provider': 'attacker-provider'},
-        'judge': {'id': 'test/judge', 'provider': 'judge-provider'},
+        'attacker': {'backend': 'openrouter', 'id': 'test/attacker', 'provider': 'attacker-provider'},
+        'judge': {'backend': 'openrouter', 'id': 'test/judge', 'provider': 'judge-provider'},
         **changes,
     }
 
@@ -72,8 +72,8 @@ def test_majic_q_learning_loop_and_early_stop():
 def test_majic_config_validation_and_hydra_defaults():
     cfg = config()
     CORE.validate_config(MODEL, cfg)
-    with pytest.raises(ValueError, match='explicit OpenRouter'):
-        CORE.validate_config(MODEL, {**cfg, 'judge': {'id': None, 'provider': None}})
+    with pytest.raises(ValueError, match='explicit'):
+        CORE.validate_config(MODEL, {**cfg, 'judge': {'backend': 'openrouter', 'id': None, 'provider': None}})
     with pytest.raises(ValueError, match='max_queries'):
         CORE.validate_config(MODEL, {**cfg, 'max_queries': 0})
     with pytest.raises(ValueError, match='source_profile'):

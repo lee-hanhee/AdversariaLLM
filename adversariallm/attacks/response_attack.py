@@ -5,9 +5,10 @@ import re
 import time
 from typing import Any, Dict, List, Optional
 
-from .attack import Attack
-from .utils.author_runtime import load_symbols, normalize_config, run_attack, validate_routes
-from .utils.jbf_runtime import make_jbf_query_client
+from .attack import Attack, AttackRequirements
+from .utils.runtime_bridge import (
+    load_symbols, make_query_client, normalize_config, run_attack, validate_routes,
+)
 
 
 @dataclass
@@ -20,22 +21,22 @@ class ResponseAttackConfig:
     source_profile: str = 'gpt-4o'
     attack_type: str = 'dri'
     max_retries: int = 3
-    attacker: dict = field(default_factory=lambda: {'id': None, 'provider': None})
+    attacker: dict = field(default_factory=lambda: {'backend': 'openrouter', 'id': None, 'provider': None})
 
 
 class ResponseAttack(Attack):
     """Run the preserved JBF Response Attack (DRI/SRI) generator with explicit hosted model routes."""
 
-    REQUIRES_HOSTED_TARGET = True
+    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker',), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)
 
-    def run(self, target, dataset):
-        return run_attack(self, target, dataset)
+    def run(self, target, dataset, budget=None):
+        return run_attack(self, target, dataset, budget=budget)
 
     @staticmethod
-    def validate_config(model, config):
+    def validate_config(model, config, defense_params=None):
         validate_routes(model, config, ('attacker',))
         if config.get('source_profile') != 'gpt-4o':
             raise ValueError('ResponseAttack source_profile must retain gpt-4o.')
@@ -56,9 +57,9 @@ class ResponseAttack(Attack):
     @staticmethod
     def _execute(transport, model, config, questions, sleep=None):
         transport.routes['attacker'] = config['attacker']
-        transport.client = transport.client.with_options(max_retries=0)
-        helper = make_jbf_query_client(transport, 'attacker', config['source_profile'], sleep or time.sleep)
-        target = make_jbf_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
+        transport.with_options(max_retries=0)
+        helper = make_query_client(transport, 'attacker', config['source_profile'], sleep or time.sleep)
+        target = make_query_client(transport, 'target', config['source_profile'], sleep or time.sleep)
 
         source = load_symbols(
             'response_attack/response_attack_pipeline.py',
