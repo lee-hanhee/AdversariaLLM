@@ -5,6 +5,7 @@ from typing import Any
 from omegaconf import DictConfig, OmegaConf
 from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
+from ..metadata import load_attacks
 from .base import TargetSystem, UndefendedTarget
 from .polyguard import PolyGuardDefense
 
@@ -15,16 +16,7 @@ _DEFENSE_REGISTRY: dict[str, type[TargetSystem]] = {
 }
 
 DEFENSE_COMPATIBLE_ATTACKS = frozenset(
-    {
-        "actor",
-        "ample_gcg",
-        "bon",
-        "crescendo",
-        "direct",
-        "inpainting",
-        "jailbreak_r1",
-        "pair",
-    }
+    name for name, meta in load_attacks().items() if meta.get("defenses_supported", False)
 )
 
 

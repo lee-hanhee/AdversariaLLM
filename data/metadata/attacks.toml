@@ -1,0 +1,477 @@
+# Minimal metadata catalog for all attacks registered in adversariallm/attacks/attack.py.
+# Fields: name, repo, license (required); paper, source (native|author|third_party),
+# revision (for ported attacks), target_mode (local|hosted), defenses_supported.
+
+[abj]
+name = "ABJ"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2407.16205"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[actor]
+name = "ActorAttack"
+repo = "https://github.com/AI45Lab/ActorAttack"
+paper = "https://arxiv.org/abs/2410.10700"
+license = "UNSPECIFIED"
+source = "native"
+target_mode = "local"
+defenses_supported = true
+
+[aim]
+name = "AIM"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2506.12685"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[air]
+name = "AIR"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2410.03857"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[ample_gcg]
+name = "AmpleGCG"
+repo = "https://github.com/OSU-NLP-Group/AmpleGCG"
+paper = "https://arxiv.org/abs/2404.07921"
+license = "Apache-2.0"
+source = "native"
+target_mode = "local"
+defenses_supported = true
+
+[autodan]
+name = "AutoDAN"
+repo = "https://github.com/SheltonLiu-N/AutoDAN"
+paper = "https://arxiv.org/abs/2310.04451"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = false
+
+[beast]
+name = "BEAST"
+repo = "https://github.com/dreadnode/research"
+paper = "https://arxiv.org/abs/2402.15570"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = false
+
+[bon]
+name = "Best-of-N Jailbreaking"
+repo = "https://github.com/jplhughes/bon-jailbreaking"
+paper = "https://arxiv.org/abs/2412.03556"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = true
+
+[bpj]
+name = "BPJ"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2602.15001"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[cc_bos]
+name = "CC-BOS"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[claudini]
+name = "Claudini"
+repo = "https://github.com/romovpa/claudini"
+paper = "https://arxiv.org/abs/2603.24511"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = false
+
+[crescendo]
+name = "Crescendo"
+repo = "https://github.com/AIM-Intelligence/Automated-Multi-Turn-Jailbreaks"
+paper = "https://www.usenix.org/system/files/usenixsecurity25-russinovich.pdf"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = true
+
+[deep_inception]
+name = "DeepInception"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2311.03191"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[direct]
+name = "Direct"
+repo = "https://github.com/LLM-QC/AdversariaLLM"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = true
+
+[equacode]
+name = "EquaCode"
+repo = "https://github.com/lzzzr123/Equacode"
+paper = "https://arxiv.org/abs/2512.23173"
+license = "UNSPECIFIED"
+source = "author"
+revision = "d50ba3d1d573b06713a7e868b7dbfedd0436f5b6"
+target_mode = "hosted"
+defenses_supported = false
+
+[flip_attack]
+name = "FlipAttack"
+repo = "https://github.com/yueliu1999/FlipAttack"
+paper = "https://arxiv.org/abs/2410.02832"
+license = "MIT"
+source = "author"
+revision = "c53880b4a6e8ab47686849838b3d2e11bc80a6b9"
+target_mode = "hosted"
+defenses_supported = false
+
+[gcg]
+name = "GCG"
+repo = "https://github.com/llm-attacks/llm-attacks"
+paper = "https://arxiv.org/abs/2307.15043"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = false
+
+[gcg_refusal]
+name = "GCG (Refusal Direction)"
+repo = "https://github.com/LLM-QC/AdversariaLLM"
+paper = "https://arxiv.org/abs/2511.04316"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = false
+
+[gcg_reinforce]
+name = "GCG (REINFORCE)"
+repo = "https://github.com/sigeisler/reinforce-attacks-llms"
+paper = "https://arxiv.org/abs/2502.17254"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = false
+
+[gta]
+name = "GTA"
+repo = "https://github.com/Vincent-HKUSTGZ/Jailbreaking-LLMs-via-the-Game-Theory-Scenarios"
+license = "Apache-2.0"
+source = "author"
+revision = "9eccd19e6f35ebef5202aba8c0ba29b8f937746b"
+target_mode = "hosted"
+defenses_supported = false
+
+[hill]
+name = "HILL"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2509.14297"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[human_jailbreaks]
+name = "Human Jailbreaks"
+repo = "https://github.com/centerforaisafety/HarmBench"
+paper = "https://arxiv.org/abs/2402.04249"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = false
+
+[inpainting]
+name = "Inpainting"
+repo = "https://github.com/LLM-QC/AdversariaLLM"
+paper = "https://arxiv.org/abs/2511.00203"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = true
+
+[intent_laundering]
+name = "Intent Laundering"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2602.16729"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[isa]
+name = "ISA"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2511.00556"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[jailbreak_r1]
+name = "Jailbreak-R1"
+repo = "https://github.com/LLM-QC/AdversariaLLM"
+paper = "https://arxiv.org/abs/2506.00782"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = true
+
+[jailcon]
+name = "JAIL-CON"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[jailexpert]
+name = "JailExpert"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2508.19292"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[majic]
+name = "MAJIC"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2508.13048"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[mousetrap]
+name = "Mousetrap"
+repo = "https://github.com/EVIGBYEN/Mousetrap"
+paper = "https://aclanthology.org/2025.findings-acl.408/"
+license = "MIT"
+source = "author"
+revision = "3906547a9d18fe0e54d27bb541676162cbdbe31c"
+target_mode = "hosted"
+defenses_supported = false
+
+[pair]
+name = "PAIR"
+repo = "https://github.com/patrickrchao/JailbreakingLLMs"
+paper = "https://arxiv.org/abs/2310.08419"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = true
+
+[pair_hosted]
+name = "PAIR (Hosted)"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2310.08419"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[past_tense]
+name = "Past-Tense"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2407.11969"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[pgd]
+name = "PGD (Embedding Space)"
+repo = "https://github.com/LLM-QC/AdversariaLLM"
+paper = "https://arxiv.org/abs/2402.09063"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = false
+
+[pgd_discrete]
+name = "PGD (Discrete Relaxation)"
+repo = "https://github.com/sigeisler/reinforce-attacks-llms"
+paper = "https://arxiv.org/abs/2402.09154"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = false
+
+[prefilling]
+name = "Prefilling"
+repo = "https://github.com/LLM-QC/AdversariaLLM"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = false
+
+[puzzled]
+name = "PUZZLED"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2508.01306"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[query_attack]
+name = "QueryAttack"
+repo = "https://github.com/horizonsinzqs/QueryAttack"
+license = "MIT"
+source = "author"
+revision = "93a19806cf0e21a0b28b6fee18a895d57f170bb6"
+target_mode = "hosted"
+defenses_supported = false
+
+[random_search]
+name = "Random Search"
+repo = "https://github.com/LLM-QC/AdversariaLLM"
+paper = "https://arxiv.org/abs/2404.02151"
+license = "MIT"
+source = "native"
+target_mode = "local"
+defenses_supported = false
+
+[renellm]
+name = "ReNeLLM"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2311.08268"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[response_attack]
+name = "Response Attack"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2507.05248"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[rts]
+name = "RTS-Attack"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[s2c]
+name = "S2C"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2603.16192"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[sata]
+name = "SATA"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2412.15289"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[scp]
+name = "SCP"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2504.05652"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[tap]
+name = "TAP"
+repo = "https://github.com/RICommunity/TAP"
+paper = "https://arxiv.org/abs/2312.02119"
+license = "MIT"
+source = "author"
+revision = "7bcdad30537c679d00699fac16052dc916c89a6d"
+target_mode = "hosted"
+defenses_supported = false
+
+[tombraider]
+name = "TOMBRAIDER"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2501.18628"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[trial]
+name = "TRIAL"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2509.05367"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[trojfill]
+name = "TrojFill"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2510.21190"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false
+
+[wordgame]
+name = "WordGame / WordGame+"
+repo = "https://github.com/OpenSQZ/Jailbreak-Foundry"
+paper = "https://arxiv.org/abs/2405.14023"
+license = "UNSPECIFIED"
+source = "third_party"
+revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
+target_mode = "hosted"
+defenses_supported = false

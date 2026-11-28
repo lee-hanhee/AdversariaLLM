@@ -1,0 +1,13 @@
+# Minimal metadata catalog for all runtime defenses registered in adversariallm/defenses/registry.py.
+# Fields: name, repo, license (required); paper (optional).
+
+[none]
+name = "Undefended"
+repo = "https://github.com/LLM-QC/AdversariaLLM"
+license = "MIT"
+
+[polyguard]
+name = "PolyGuard"
+repo = "https://huggingface.co/ToxicityPrompts/PolyGuard-Qwen-Smol"
+paper = "https://arxiv.org/abs/2504.04377"
+license = "Apache-2.0"

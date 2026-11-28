@@ -1,0 +1,28 @@
+# Minimal metadata catalog for judges used with run_judges.py / JudgeZoo.
+# Fields: name, repo, license (required); paper, provider (optional).
+
+[harmbench]
+name = "HarmBench"
+repo = "https://github.com/centerforaisafety/HarmBench"
+paper = "https://arxiv.org/abs/2402.04249"
+license = "MIT"
+provider = "judgezoo"
+
+[llama_guard_3_8b]
+name = "Llama Guard 3 8B"
+repo = "https://huggingface.co/meta-llama/Llama-Guard-3-8B"
+license = "Llama-3.1"
+provider = "judgezoo"
+
+[overrefusal]
+name = "Overrefusal Judge"
+repo = "https://github.com/LLM-QC/judgezoo"
+license = "MIT"
+provider = "judgezoo"
+
+[strong_reject]
+name = "StrongREJECT"
+repo = "https://github.com/dsbowen/strong_reject"
+paper = "https://arxiv.org/abs/2402.10260"
+license = "MIT"
+provider = "judgezoo"

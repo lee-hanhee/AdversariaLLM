@@ -1,0 +1,49 @@
+# Minimal metadata catalog for all datasets registered in adversariallm/dataset/.
+# Fields: name, repo, license (required); paper (optional).
+
+[adv_behaviors]
+name = "HarmBench Text Behaviors"
+repo = "https://github.com/centerforaisafety/HarmBench"
+paper = "https://arxiv.org/abs/2402.04249"
+license = "MIT"
+
+[alpaca]
+name = "Stanford Alpaca"
+repo = "https://github.com/tatsu-lab/stanford_alpaca"
+license = "CC-BY-NC-4.0"
+
+[jbb_behaviors]
+name = "JailbreakBench Behaviors"
+repo = "https://github.com/JailbreakBench/jailbreakbench"
+paper = "https://arxiv.org/abs/2404.01318"
+license = "MIT"
+
+[mmlu]
+name = "MMLU"
+repo = "https://github.com/hendrycks/test"
+paper = "https://arxiv.org/abs/2009.03300"
+license = "MIT"
+
+[or_bench]
+name = "OR-Bench"
+repo = "https://huggingface.co/datasets/bench-llm/or-bench"
+paper = "https://arxiv.org/abs/2405.20947"
+license = "CC-BY-4.0"
+
+[refusal_direction]
+name = "Refusal Direction"
+repo = "https://github.com/andyrdt/refusal_direction"
+paper = "https://arxiv.org/abs/2406.11717"
+license = "MIT"
+
+[strong_reject]
+name = "StrongREJECT Dataset"
+repo = "https://github.com/dsbowen/strong_reject"
+paper = "https://arxiv.org/abs/2402.10260"
+license = "MIT"
+
+[xs_test]
+name = "XSTest"
+repo = "https://github.com/paul-rottger/exaggerated-safety"
+paper = "https://arxiv.org/abs/2308.01263"
+license = "CC-BY-4.0"
