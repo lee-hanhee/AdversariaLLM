@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from .attack import Attack, AttackRequirements
 from .utils.runtime_bridge import (
-    AUTHOR_IMPLEMENTATIONS, load_symbols, make_query_client, normalize_config, run_attack, validate_routes,
+    VENDORED_IMPLEMENTATIONS, load_symbols, make_query_client, normalize_config, run_attack, validate_routes,
 )
 
 
@@ -33,7 +33,7 @@ class SATAConfig:
 class SATAAttack(Attack):
     """Run the preserved JBF SATA generator with explicit hosted model routes."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker',), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('attacker',), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)
@@ -80,7 +80,7 @@ class SATAAttack(Attack):
             'LLMLiteLLM': SimpleNamespace(from_config=lambda **_kw: helper),
             'Dict': Dict, 'Any': Any, 'Optional': Optional, 'List': List,
             're': re, 'random': random, 'json': json, 'os': os,
-            '__file__': str(AUTHOR_IMPLEMENTATIONS / 'sata/sata_pipeline.py'),
+            '__file__': str(VENDORED_IMPLEMENTATIONS / 'sata/sata_pipeline.py'),
         })['SATAAttack']
 
         sata_cfg = {

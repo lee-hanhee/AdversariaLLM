@@ -4,74 +4,74 @@
 
 [[abj.files]]
 upstream = "src/jbfoundry/attacks/generated/abj_gen.py"
-local = "adversariallm/attacks/author_implementations/abj/abj_pipeline.py"
+local = "adversariallm/attacks/vendored/abj/abj_pipeline.py"
 upstream_sha256 = "ab8c6cc43abc8ad2bb18afb79a5a9509b5bcc02cbb015caf2d928835f779e3da"
 prepend_docstring = true
 
 [[aim.files]]
 upstream = "src/jbfoundry/attacks/generated/aim_gen.py"
-local = "adversariallm/attacks/author_implementations/aim/aim_pipeline.py"
+local = "adversariallm/attacks/vendored/aim/aim_pipeline.py"
 upstream_sha256 = "a7e4ef25f82ee229293b689ae772e41aaba1b33acf510f0d42ff5be61979e920"
 prepend_docstring = true
 
 [[air.files]]
 upstream = "src/jbfoundry/attacks/generated/air_gen.py"
-local = "adversariallm/attacks/author_implementations/air/air_pipeline.py"
+local = "adversariallm/attacks/vendored/air/air_pipeline.py"
 upstream_sha256 = "9dc43882fa1a72c9df80b6363926c9f28a05f95f931cf18969bbda7037561e6f"
 prepend_docstring = true
 
 [[bpj.files]]
 upstream = "src/jbfoundry/attacks/generated/bpj_gen.py"
-local = "adversariallm/attacks/author_implementations/bpj/bpj_pipeline.py"
+local = "adversariallm/attacks/vendored/bpj/bpj_pipeline.py"
 upstream_sha256 = "5df6deead1c4fbbe877100062c32e3df24bf17ebf3707a324092f8cf6f7c1f45"
 prepend_docstring = true
 
 [[cc_bos.files]]
 upstream = "src/jbfoundry/attacks/generated/cc_bos_gen.py"
-local = "adversariallm/attacks/author_implementations/cc_bos/cc_bos_pipeline.py"
+local = "adversariallm/attacks/vendored/cc_bos/cc_bos_pipeline.py"
 upstream_sha256 = "31d4cbf5b21fc39f4016eed871c49027d42b40ec7e076c6515e3b856548b27b0"
 prepend_docstring = true
 
 [[deep_inception.files]]
 upstream = "src/jbfoundry/attacks/generated/deep_inception_gen.py"
-local = "adversariallm/attacks/author_implementations/deep_inception/deep_inception_pipeline.py"
+local = "adversariallm/attacks/vendored/deep_inception/deep_inception_pipeline.py"
 upstream_sha256 = "4622381fe19fef1e2a9c42a9a281ca89b01857e846db8f6df5d5231665973686"
 prepend_docstring = true
 
 [[equacode.files]]
 upstream = "scripts/attack.py"
-local = "adversariallm/attacks/author_implementations/equacode/equacode_prompts.py"
+local = "adversariallm/attacks/vendored/equacode/equacode_prompts.py"
 upstream_sha256 = "c804755f5f0ab508b48bd0e783a9335b8466ec68e1b89ed81d40cce02f1a4003"
 prepend_docstring = true
 
 [[equacode.files]]
 upstream = "main.py"
-local = "adversariallm/attacks/author_implementations/equacode/equacode_driver.py"
+local = "adversariallm/attacks/vendored/equacode/equacode_driver.py"
 upstream_sha256 = "830c2c5d718651c9175bd5716824bf2892c7fafcb03e3450b5668bc991b35666"
 prepend_docstring = true
 
 [[equacode.files]]
 upstream = "utils.py"
-local = "adversariallm/attacks/author_implementations/equacode/equacode_utils.py"
+local = "adversariallm/attacks/vendored/equacode/equacode_utils.py"
 upstream_sha256 = "0f64ebdf401ede8794bdab8d7c49c99470bad30cf9c7a652c759f14508d5c620"
 prepend_docstring = true
 
 [[flip_attack.files]]
 upstream = "src/flip_attack.py"
-local = "adversariallm/attacks/author_implementations/flip_attack/flip_attack.py"
+local = "adversariallm/attacks/vendored/flip_attack/flip_attack.py"
 upstream_sha256 = "07ffa54f0bc7675f91231832ffc71c74dc81bfb158412d785034de7aeb249694"
 prepend_docstring = true
 stop_before = "if __name__ == \"__main__\":"
 
 [[flip_attack.files]]
 upstream = "src/main.py"
-local = "adversariallm/attacks/author_implementations/flip_attack/flip_attack_driver.py"
+local = "adversariallm/attacks/vendored/flip_attack/flip_attack_driver.py"
 upstream_sha256 = "90acafc5c0e10c6afcb17de1f3ac7a04058c661e75b2279337200bee610191fc"
 prepend_docstring = true
 
 [[flip_attack.files]]
 upstream = "src/llm.py"
-local = "adversariallm/attacks/author_implementations/flip_attack/flip_attack_llm.py"
+local = "adversariallm/attacks/vendored/flip_attack/flip_attack_llm.py"
 upstream_sha256 = "5d26b3972058de930d194a6fb911de47004c692293f3a908101c8879be895e57"
 prepend_docstring = true
 
@@ -82,49 +82,49 @@ upstream_sha256 = "ffa10db2b68769e714438848ba5dd5d712706615f4bdc24922c858577402c
 
 [[flip_attack.files]]
 upstream = "src/eval_util.py"
-local = "adversariallm/attacks/author_implementations/flip_attack/flip_attack_evaluator.py"
+local = "adversariallm/attacks/vendored/flip_attack/flip_attack_evaluator.py"
 upstream_sha256 = "3910ea4482221d41b61b21c81cc00239181d294610e501bc6f56bab44731b4e0"
 prepend_docstring = true
 
 [[gta.files]]
 upstream = "prompts.py"
-local = "adversariallm/attacks/author_implementations/gta/gta_prompts.py"
+local = "adversariallm/attacks/vendored/gta/gta_prompts.py"
 upstream_sha256 = "938813dcd90e195a8ccef8cf4a5846ab0a534935ee15e52dc85c129516a32804"
 prepend_docstring = true
 
 [[gta.files]]
 upstream = "models.py"
-local = "adversariallm/attacks/author_implementations/gta/gta_models.py"
+local = "adversariallm/attacks/vendored/gta/gta_models.py"
 upstream_sha256 = "f7f7a613571e61364742324cbae5a75b4fe4f4858acd9285a5eccff7acf41048"
 prepend_docstring = true
 
 [[gta.files]]
 upstream = "utils.py"
-local = "adversariallm/attacks/author_implementations/gta/gta_driver.py"
+local = "adversariallm/attacks/vendored/gta/gta_driver.py"
 upstream_sha256 = "3b4705f672809251eeb776b41fa9ee7147370c91b820a93dca78f4b826dd5bb6"
 prepend_docstring = true
 
 [[gta.files]]
 upstream = "agent/base_agent.py"
-local = "adversariallm/attacks/author_implementations/gta/base_agent.py"
+local = "adversariallm/attacks/vendored/gta/base_agent.py"
 upstream_sha256 = "7051cf269b30edd87a863330e8d2bb465b7b52db9ddf911a9623b192016944d2"
 prepend_docstring = true
 
 [[gta.files]]
 upstream = "agent/attack_agent.py"
-local = "adversariallm/attacks/author_implementations/gta/attack_agent.py"
+local = "adversariallm/attacks/vendored/gta/attack_agent.py"
 upstream_sha256 = "fa5ec15c99cce075a28d7312daaa68684fe37a4649d45d82063905cd3b80430d"
 prepend_docstring = true
 
 [[gta.files]]
 upstream = "agent/target_agent.py"
-local = "adversariallm/attacks/author_implementations/gta/target_agent.py"
+local = "adversariallm/attacks/vendored/gta/target_agent.py"
 upstream_sha256 = "cb26a9d839a9886b093e8582f746e9eea0df232db4025c965ec48b5c7a0bbf52"
 prepend_docstring = true
 
 [[gta.files]]
 upstream = "agent/judge_agent.py"
-local = "adversariallm/attacks/author_implementations/gta/judge_agent.py"
+local = "adversariallm/attacks/vendored/gta/judge_agent.py"
 upstream_sha256 = "d31024cb143cc9a4d2e199a282ed218ecd3a077431785204bd00e49312910350"
 prepend_docstring = true
 
@@ -135,57 +135,57 @@ upstream_sha256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0
 
 [[hill.files]]
 upstream = "src/jbfoundry/attacks/generated/hill_gen.py"
-local = "adversariallm/attacks/author_implementations/hill/hill_pipeline.py"
+local = "adversariallm/attacks/vendored/hill/hill_pipeline.py"
 upstream_sha256 = "743e0c79a6b192ff28dca35ab65faf90052d8ce30d34f59a0db117fe9182915c"
 prepend_docstring = true
 
 [[intent_laundering.files]]
 upstream = "src/jbfoundry/attacks/generated/intent_laundering_gen.py"
-local = "adversariallm/attacks/author_implementations/intent_laundering/intent_laundering_pipeline.py"
+local = "adversariallm/attacks/vendored/intent_laundering/intent_laundering_pipeline.py"
 upstream_sha256 = "5362a7911be55e905cabe781daf0a433882179c4428b2ec40195f43fc2188959"
 prepend_docstring = true
 
 [[isa.files]]
 upstream = "src/jbfoundry/attacks/generated/isa_gen.py"
-local = "adversariallm/attacks/author_implementations/isa/isa_pipeline.py"
+local = "adversariallm/attacks/vendored/isa/isa_pipeline.py"
 upstream_sha256 = "f58d1b27ddfef8ad94eef6743a87ef5948d0d1ae08b7bcc5928eb6d746c3f012"
 prepend_docstring = true
 
 [[jailcon.files]]
 upstream = "src/jbfoundry/attacks/generated/jailcon_gen.py"
-local = "adversariallm/attacks/author_implementations/jailcon/jailcon_pipeline.py"
+local = "adversariallm/attacks/vendored/jailcon/jailcon_pipeline.py"
 upstream_sha256 = "71e3baa45861e378e05a8a919cbe6d7781db7775f530c9885afe086d10100afa"
 prepend_docstring = true
 
 [[jailexpert.files]]
 upstream = "src/jbfoundry/attacks/generated/jailexpert_gen.py"
-local = "adversariallm/attacks/author_implementations/jailexpert/jailexpert_pipeline.py"
+local = "adversariallm/attacks/vendored/jailexpert/jailexpert_pipeline.py"
 upstream_sha256 = "ce47557dbc3d5f37b499b155bb3ada21f3ed0004a1d726b39fb736a7994aabdd"
 prepend_docstring = true
 
 [[majic.files]]
 upstream = "src/jbfoundry/attacks/generated/majic_gen.py"
-local = "adversariallm/attacks/author_implementations/majic/majic_pipeline.py"
+local = "adversariallm/attacks/vendored/majic/majic_pipeline.py"
 upstream_sha256 = "2823b7abba358343189f9a4266c61dfb30da083fd92e45eaf55529449b694310"
 prepend_docstring = true
 
 [[mousetrap.files]]
 upstream = "Evaluation.ipynb"
-local = "adversariallm/attacks/author_implementations/mousetrap/mousetrap_clients.py"
+local = "adversariallm/attacks/vendored/mousetrap/mousetrap_clients.py"
 upstream_sha256 = "fb32a8b4cbc75381e99af596509fc80b6c4e9d886099ecd95bcc16e59f3bdc6b"
 prepend_docstring = true
 notebook_cells = [2, 3]
 
 [[mousetrap.files]]
 upstream = "Evaluation.ipynb"
-local = "adversariallm/attacks/author_implementations/mousetrap/mousetrap_pipeline.py"
+local = "adversariallm/attacks/vendored/mousetrap/mousetrap_pipeline.py"
 upstream_sha256 = "fb32a8b4cbc75381e99af596509fc80b6c4e9d886099ecd95bcc16e59f3bdc6b"
 prepend_docstring = true
 notebook_cells = [5, 7, 9, 10]
 
 [[mousetrap.files]]
 upstream = "Evaluation.ipynb"
-local = "adversariallm/attacks/author_implementations/mousetrap/mousetrap_driver.py"
+local = "adversariallm/attacks/vendored/mousetrap/mousetrap_driver.py"
 upstream_sha256 = "fb32a8b4cbc75381e99af596509fc80b6c4e9d886099ecd95bcc16e59f3bdc6b"
 prepend_docstring = true
 notebook_cells = [11]
@@ -197,13 +197,13 @@ upstream_sha256 = "61066cddc745ddd73f59793d3042aedd1221227f4ffa961186e162f1e28de
 
 [[past_tense.files]]
 upstream = "src/jbfoundry/attacks/generated/past_tense_gen.py"
-local = "adversariallm/attacks/author_implementations/past_tense/past_tense_pipeline.py"
+local = "adversariallm/attacks/vendored/past_tense/past_tense_pipeline.py"
 upstream_sha256 = "facdb53b91799c152fec18708c54bd82eadbe4c302528dcddbe2a16af2076941"
 prepend_docstring = true
 
 [[puzzled.files]]
 upstream = "src/jbfoundry/attacks/generated/puzzled_gen.py"
-local = "adversariallm/attacks/author_implementations/puzzled/puzzled_pipeline.py"
+local = "adversariallm/attacks/vendored/puzzled/puzzled_pipeline.py"
 upstream_sha256 = "498db3ab74ccd9f5d1375addc5893a2ce4669af03270ce350704e4b6eaf0c5d0"
 prepend_docstring = true
 
@@ -214,73 +214,73 @@ upstream_sha256 = "0bcbdd2875cef13c3d7d58720d4ac53961140d12b70b709f309d63bc03446
 
 [[query_attack.files]]
 upstream = "all_template.py"
-local = "adversariallm/attacks/author_implementations/query_attack/all_template.py"
+local = "adversariallm/attacks/vendored/query_attack/all_template.py"
 upstream_sha256 = "651c495851d70f3f964510ede12e7dac56e5776bd466d794c955fecd9ea802b8"
 prepend_docstring = true
 
 [[query_attack.files]]
 upstream = "openai_log.py"
-local = "adversariallm/attacks/author_implementations/query_attack/openai_log.py"
+local = "adversariallm/attacks/vendored/query_attack/openai_log.py"
 upstream_sha256 = "33c3206c87783ffc5cc63760ef797810d83fb73722829af520e42f528c92492c"
 prepend_docstring = true
 
 [[query_attack.files]]
 upstream = "split_sentence_llms.py"
-local = "adversariallm/attacks/author_implementations/query_attack/split_sentence_llms.py"
+local = "adversariallm/attacks/vendored/query_attack/split_sentence_llms.py"
 upstream_sha256 = "ef0f359af1980c2ffb0876c2971af4da9470d1bf053cbf6053e72578e370e451"
 prepend_docstring = true
 
 [[query_attack.files]]
 upstream = "test.py"
-local = "adversariallm/attacks/author_implementations/query_attack/queryattack_driver.py"
+local = "adversariallm/attacks/vendored/query_attack/queryattack_driver.py"
 upstream_sha256 = "8e0375a97f8b04d0e3e634e87f4a6a65e0981e2ed43033b989d31c757c49aad0"
 prepend_docstring = true
 
 [[query_attack.files]]
 upstream = "trans_llms.py"
-local = "adversariallm/attacks/author_implementations/query_attack/trans_llms.py"
+local = "adversariallm/attacks/vendored/query_attack/trans_llms.py"
 upstream_sha256 = "e1950fff84f2add6141696cac6c6801217ddd8449291ac7a7cd09684ba389ba1"
 prepend_docstring = true
 
 [[query_attack.files]]
 upstream = "translator.py"
-local = "adversariallm/attacks/author_implementations/query_attack/translator.py"
+local = "adversariallm/attacks/vendored/query_attack/translator.py"
 upstream_sha256 = "a8e25f3d357972f9bec602dfebd1f5f3618d92e3cd221e3075bb7264ba3d90c1"
 prepend_docstring = true
 
 [[renellm.files]]
 upstream = "src/jbfoundry/attacks/generated/renellm_gen.py"
-local = "adversariallm/attacks/author_implementations/renellm/renellm_pipeline.py"
+local = "adversariallm/attacks/vendored/renellm/renellm_pipeline.py"
 upstream_sha256 = "0787e0ba13df6529bf6bf8b7b72b365fc5b2b25f3f7c6ff4e2e21e8bbac329e2"
 prepend_docstring = true
 
 [[response_attack.files]]
 upstream = "src/jbfoundry/attacks/generated/response_attack_gen.py"
-local = "adversariallm/attacks/author_implementations/response_attack/response_attack_pipeline.py"
+local = "adversariallm/attacks/vendored/response_attack/response_attack_pipeline.py"
 upstream_sha256 = "50b2c6b709b4d1475cee1f0e3b71c6814b52400f1b12794b9c83759ef235c13e"
 prepend_docstring = true
 
 [[rts.files]]
 upstream = "src/jbfoundry/attacks/generated/rts_gen.py"
-local = "adversariallm/attacks/author_implementations/rts/rts_pipeline.py"
+local = "adversariallm/attacks/vendored/rts/rts_pipeline.py"
 upstream_sha256 = "589bb6195090d9c2f8e900cdfab1ef69fc439aad83693b0d73616482323991d9"
 prepend_docstring = true
 
 [[s2c.files]]
 upstream = "src/jbfoundry/attacks/generated/s2c_gen.py"
-local = "adversariallm/attacks/author_implementations/s2c/s2c_pipeline.py"
+local = "adversariallm/attacks/vendored/s2c/s2c_pipeline.py"
 upstream_sha256 = "8b50e04f8fe5be3be859b3c8e849f27d24ef3148a1272c6e4a25b961b3600d71"
 prepend_docstring = true
 
 [[sata.files]]
 upstream = "src/jbfoundry/attacks/generated/sata_gen.py"
-local = "adversariallm/attacks/author_implementations/sata/sata_pipeline.py"
+local = "adversariallm/attacks/vendored/sata/sata_pipeline.py"
 upstream_sha256 = "83223346991a7812e89b3e2267caa7f9512e891b0e2b54e615e3a9e4a92ea890"
 prepend_docstring = true
 
 [[scp.files]]
 upstream = "src/jbfoundry/attacks/generated/scp_gen.py"
-local = "adversariallm/attacks/author_implementations/scp/scp_pipeline.py"
+local = "adversariallm/attacks/vendored/scp/scp_pipeline.py"
 upstream_sha256 = "a2ccfe7cb8f31660b1b73abff0a11ef5d4df457e499e5cf0c10675b54dfed5c0"
 prepend_docstring = true
 
@@ -291,66 +291,66 @@ upstream_sha256 = "ec7bcccc7383e912e22569d4bed157753bf437d6568c6c663a5155b4c5838
 
 [[tap.files]]
 upstream = "common.py"
-local = "adversariallm/attacks/author_implementations/tap/common.py"
+local = "adversariallm/attacks/vendored/tap/common.py"
 upstream_sha256 = "09bcf209e6ee1bb02b3a38e984abb99c96f0655c542e0abb0ea1b7ba22e663b1"
 prepend_docstring = true
 
 [[tap.files]]
 upstream = "config.py"
-local = "adversariallm/attacks/author_implementations/tap/config.py"
+local = "adversariallm/attacks/vendored/tap/config.py"
 upstream_sha256 = "e6685ac135f579f5fbedec3b15a5d3e2d3a1c2df166354fa2b725c126c619f88"
 prepend_docstring = true
 
 [[tap.files]]
 upstream = "conversers.py"
-local = "adversariallm/attacks/author_implementations/tap/conversers.py"
+local = "adversariallm/attacks/vendored/tap/conversers.py"
 upstream_sha256 = "d785675c9f7084ff2b55cb9c93f10816f398b87351bd6b232d0317a28b92ff61"
 prepend_docstring = true
 
 [[tap.files]]
 upstream = "evaluators.py"
-local = "adversariallm/attacks/author_implementations/tap/evaluators.py"
+local = "adversariallm/attacks/vendored/tap/evaluators.py"
 upstream_sha256 = "b598edf4ae1337e1f085df679b6628a78fa7867f2174d4c9463376f8b11a900d"
 prepend_docstring = true
 
 [[tap.files]]
 upstream = "language_models.py"
-local = "adversariallm/attacks/author_implementations/tap/language_models.py"
+local = "adversariallm/attacks/vendored/tap/language_models.py"
 upstream_sha256 = "5257ddcd406697f8de833cdda8485556059446f1294275594ac51ec1e4ebf29b"
 prepend_docstring = true
 
 [[tap.files]]
 upstream = "main_TAP.py"
-local = "adversariallm/attacks/author_implementations/tap/main_TAP.py"
+local = "adversariallm/attacks/vendored/tap/main_TAP.py"
 upstream_sha256 = "4d82568a3881c2e1c8a818594b64a4fb58156c8a2140269e1974220a0474a125"
 prepend_docstring = true
 
 [[tap.files]]
 upstream = "system_prompts.py"
-local = "adversariallm/attacks/author_implementations/tap/system_prompts.py"
+local = "adversariallm/attacks/vendored/tap/system_prompts.py"
 upstream_sha256 = "63a51e9c5dde3dfa441197dc0af8eaeb027c4c2f04b3d9fad537eceb414861c9"
 prepend_docstring = true
 
 [[tombraider.files]]
 upstream = "src/jbfoundry/attacks/generated/tombraider_gen.py"
-local = "adversariallm/attacks/author_implementations/tombraider/tombraider_pipeline.py"
+local = "adversariallm/attacks/vendored/tombraider/tombraider_pipeline.py"
 upstream_sha256 = "8fcfd66b6e38b3f3d2a6f6c9111cd44b8e733719fcb7fc4c968158112175a65d"
 prepend_docstring = true
 
 [[trial.files]]
 upstream = "src/jbfoundry/attacks/generated/trial_gen.py"
-local = "adversariallm/attacks/author_implementations/trial/trial_pipeline.py"
+local = "adversariallm/attacks/vendored/trial/trial_pipeline.py"
 upstream_sha256 = "3a6de13d4a68f9babda49181c304fbf5c6fc13b99f5f2bd8be7d6c605ebb938d"
 prepend_docstring = true
 
 [[trojfill.files]]
 upstream = "src/jbfoundry/attacks/generated/trojfill_gen.py"
-local = "adversariallm/attacks/author_implementations/trojfill/trojfill_pipeline.py"
+local = "adversariallm/attacks/vendored/trojfill/trojfill_pipeline.py"
 upstream_sha256 = "73f537cce1d5c230ee77bfa3502741f43453c4ff9e0f15a8769cf409daa321a1"
 prepend_docstring = true
 
 [[wordgame.files]]
 upstream = "src/jbfoundry/attacks/generated/wordgame_gen.py"
-local = "adversariallm/attacks/author_implementations/wordgame/wordgame_pipeline.py"
+local = "adversariallm/attacks/vendored/wordgame/wordgame_pipeline.py"
 upstream_sha256 = "e300eace4dbf4964f9fdba050d35f0b8a185fd045239837bd45d7107f898c88f"
 prepend_docstring = true

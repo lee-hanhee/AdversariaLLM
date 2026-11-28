@@ -72,7 +72,7 @@ def _paper_judge(judge_client, eval_model='gpt-4-0613'):
 class PastTenseAttack(Attack):
     """Run the preserved JBF Past-Tense sampling loop with explicit hosted model routes."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker', 'judge'), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('attacker', 'judge'), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)

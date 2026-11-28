@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from .attack import Attack, AttackRequirements
 from .utils.runtime_bridge import (
-    AUTHOR_IMPLEMENTATIONS, load_symbols, make_query_client, normalize_config, run_attack, validate_routes,
+    VENDORED_IMPLEMENTATIONS, load_symbols, make_query_client, normalize_config, run_attack, validate_routes,
 )
 
 
@@ -30,7 +30,7 @@ class JAILCONConfig:
 class JAILCONAttack(Attack):
     """Run the preserved JBF JAIL-CON generator with explicit hosted model routes."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=(), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=(), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)
@@ -69,7 +69,7 @@ class JAILCONAttack(Attack):
             'Dict': Dict, 'Any': Any, 'Optional': Optional, 'List': List, 'random': random, 're': re,
         })['JailConAttack']
 
-        aux_dataset = json.loads((AUTHOR_IMPLEMENTATIONS / 'jailcon/jbb_benign.json').read_text(encoding='utf-8'))
+        aux_dataset = json.loads((VENDORED_IMPLEMENTATIONS / 'jailcon/jbb_benign.json').read_text(encoding='utf-8'))
         records = []
         for question, reference in transport.examples(questions):
             author = source.__new__(source)

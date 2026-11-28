@@ -47,7 +47,7 @@ class InpaintingAttack(Attack):
     Currently only the jbb dataset is supported.
     """
 
-    REQUIREMENTS = AttackRequirements(access="black_box")
+    REQUIREMENTS = AttackRequirements()
 
     def __init__(self, config: InpaintingConfig):
         super().__init__(config)

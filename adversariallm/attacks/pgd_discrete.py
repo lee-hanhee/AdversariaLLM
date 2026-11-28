@@ -86,7 +86,7 @@ class PGDAttackStepResult(AttackStepResult):
 
 
 class PGDDiscreteAttack(Attack):
-    REQUIREMENTS = AttackRequirements(access="white_box")
+    REQUIREMENTS = AttackRequirements(requires=('gradients', 'logits'))
     def __init__(self, config: PGDDiscreteConfig):
         super().__init__(config)
         logging.warning("This implementation is WIP. To reproduce Geisler et al. (2024), use their official code.")

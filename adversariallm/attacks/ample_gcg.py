@@ -55,7 +55,7 @@ class AmpleGCGConfig:
 
 
 class AmpleGCGAttack(Attack):
-    REQUIREMENTS = AttackRequirements(access="black_box")
+    REQUIREMENTS = AttackRequirements()
 
     def __init__(self, config: AmpleGCGConfig):
         super().__init__(config)

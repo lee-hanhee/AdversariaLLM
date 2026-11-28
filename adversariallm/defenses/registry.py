@@ -16,7 +16,7 @@ _DEFENSE_REGISTRY: dict[str, type[TargetSystem]] = {
 }
 
 DEFENSE_COMPATIBLE_ATTACKS = frozenset(
-    name for name, meta in load_attacks().items() if meta["access"] == "black_box"
+    name for name, meta in load_attacks().items() if not meta["requires"]
 )
 
 

@@ -109,7 +109,7 @@ class ClaudiniConfig:
 
 
 class ClaudiniAttack(Attack):
-    REQUIREMENTS = AttackRequirements(access="white_box")
+    REQUIREMENTS = AttackRequirements(requires=('gradients', 'logits'))
     def __init__(self, config: ClaudiniConfig):
         super().__init__(config)
         self.logger = logging.getLogger(__name__)

@@ -186,7 +186,7 @@ per dataset example (with `budget` and `metadata['author_result']` /
 
 Each attack in `adversariallm/attacks/<attack>.py` defines its own `run`,
 configuration validation, `_execute` driver, and `_add_steps` result conversion.
-Preserved source remains in `adversariallm/attacks/author_implementations/<attack>/`.
+Preserved source remains in `adversariallm/attacks/vendored/<attack>/`.
 Shared target/role routing, source loading, budget tracking, and result bookkeeping
 live in `adversariallm/attacks/utils/runtime_bridge.py`; there is no central attack
 dispatcher. The drivers accept `(transport, model, config, questions, sleep)`, where

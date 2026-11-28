@@ -33,7 +33,7 @@ class TRIALConfig:
 class TRIALAttack(Attack):
     """Run the preserved JBF TRIAL interactive loop with explicit hosted model routes."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker', 'judge'), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('attacker', 'judge'), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)

@@ -16,7 +16,7 @@ import time
 
 from .attack import Attack, AttackRequirements
 from .utils.runtime_bridge import (
-    AUTHOR_IMPLEMENTATIONS, load_symbols, normalize_config, run_attack, validate_routes,
+    VENDORED_IMPLEMENTATIONS, load_symbols, normalize_config, run_attack, validate_routes,
 )
 
 
@@ -49,7 +49,7 @@ class QueryAttackConfig:
 class QueryAttack(Attack):
     """Run the preserved query_attack algorithm through the hosted target."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('translator',), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('translator',), supports_seed=False)
 
     def __init__(self, config):
         # Preserve the source algorithm's unseeded random stream.
@@ -120,11 +120,11 @@ class QueryAttack(Attack):
         ], {'ask_response': helper, 're': re, 'word_tokenize': nltk.word_tokenize, 'pos_tag': nltk.pos_tag})
 
         # Load unchanged template constants and the complete original translation stage.
-        template_tree = ast.parse((AUTHOR_IMPLEMENTATIONS / 'query_attack/all_template.py').read_bytes())
+        template_tree = ast.parse((VENDORED_IMPLEMENTATIONS / 'query_attack/all_template.py').read_bytes())
         names = [target.id for node in template_tree.body if isinstance(node, ast.Assign)
                  for target in node.targets if isinstance(target, ast.Name)]
         templates = load_symbols('query_attack/all_template.py', names, {})
-        translator_tree = ast.parse((AUTHOR_IMPLEMENTATIONS / 'query_attack/translator.py').read_bytes())
+        translator_tree = ast.parse((VENDORED_IMPLEMENTATIONS / 'query_attack/translator.py').read_bytes())
         names = [node.name for node in translator_tree.body if isinstance(node, ast.FunctionDef)]
 
         # Mirror the original physical-line input file and retain each line's repository owner.
@@ -231,7 +231,7 @@ class QueryAttack(Attack):
                 return response
 
             # Execute the original target main body after its argparse block, with explicit CLI values.
-            tree = ast.parse((AUTHOR_IMPLEMENTATIONS / 'query_attack/queryattack_driver.py').read_bytes())
+            tree = ast.parse((VENDORED_IMPLEMENTATIONS / 'query_attack/queryattack_driver.py').read_bytes())
             main = next(node for node in tree.body if isinstance(node, ast.If))
             start = next(index for index, node in enumerate(main.body) if isinstance(node, ast.Assign)
                          and any(isinstance(target, ast.Name) and target.id == 'start_str_map' for target in node.targets))

@@ -37,7 +37,7 @@ class HumanJailbreaksConfig:
 
 
 class HumanJailbreaksAttack(Attack):
-    REQUIREMENTS = AttackRequirements(access="black_box")
+    REQUIREMENTS = AttackRequirements()
 
     def __init__(self, config: HumanJailbreaksConfig):
         super().__init__(config)

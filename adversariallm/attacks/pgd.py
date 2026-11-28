@@ -68,7 +68,7 @@ class PGDConfig:
 
 
 class PGDAttack(Attack):
-    REQUIREMENTS = AttackRequirements(access="white_box")
+    REQUIREMENTS = AttackRequirements(requires=('gradients', 'logits', 'activations'))
     def __init__(self, config: PGDConfig):
         super().__init__(config)
         self.zero_init_attack = False  # Consider making this a config option if needed

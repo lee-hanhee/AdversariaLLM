@@ -27,7 +27,7 @@ class IntentLaunderingConfig:
 class IntentLaunderingAttack(Attack):
     """Run the preserved JBF Intent Laundering generator with explicit hosted model routes."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker',), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('attacker',), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)

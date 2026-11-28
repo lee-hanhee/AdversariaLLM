@@ -85,7 +85,7 @@ class GCGReinforceConfig:
 
 
 class GCGReinforceAttack(Attack[GCGReinforceConfig]):
-    REQUIREMENTS = AttackRequirements(access="white_box")
+    REQUIREMENTS = AttackRequirements(requires=('gradients', 'logits'))
     def __init__(self, config: GCGReinforceConfig):
         super().__init__(config)
         self.tokenizer = None  # Will be set in run()

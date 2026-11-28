@@ -37,7 +37,13 @@ def test_all_catalogs_have_required_minimal_fields():
             )
 
 
+VALID_REPRODUCTION_STATUSES = {"reproduced", "smoke_tested", "ported_unverified", "native_baseline"}
+VALID_CAPABILITIES = {"gradients", "logits", "activations", "prefill"}
+
+
 def test_attacks_catalog_matches_registry_and_config():
+    import ast
+
     attacks = load_metadata("attacks")
     attack_py = (ROOT / "adversariallm/attacks/attack.py").read_text()
     registered = set(re.findall(r'case "([^"]+)":', attack_py))
@@ -54,12 +60,35 @@ def test_attacks_catalog_matches_registry_and_config():
             assert isinstance(rev, str) and len(rev) == 40, (
                 f"Ported attack {name} requires a 40-char commit revision in attacks.toml"
             )
-        access = meta.get("access")
-        assert access in {"black_box", "white_box"}, f"Invalid access for {name}: {access}"
-        adapter_src = (ROOT / f"adversariallm/attacks/{name}.py").read_text()
-        m = re.search(r'REQUIREMENTS\s*=\s*AttackRequirements\([^)]*access\s*=\s*["\'](black_box|white_box)["\']', adapter_src)
-        assert m is not None, f"adversariallm/attacks/{name}.py must declare REQUIREMENTS = AttackRequirements(access=...)"
-        assert m.group(1) == access, f"{name}: attacks.toml access={access!r} != REQUIREMENTS.access={m.group(1)!r}"
+        status = meta.get("reproduction_status")
+        assert status in VALID_REPRODUCTION_STATUSES, f"Invalid reproduction_status for {name}: {status}"
+
+        requires = meta.get("requires")
+        assert isinstance(requires, list) and all(c in VALID_CAPABILITIES for c in requires), (
+            f"Invalid requires for {name}: {requires}"
+        )
+        adapter_tree = ast.parse((ROOT / f"adversariallm/attacks/{name}.py").read_bytes())
+        req_call = None
+        for node in ast.walk(adapter_tree):
+            if (
+                isinstance(node, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == "REQUIREMENTS" for t in node.targets)
+                and isinstance(node.value, ast.Call)
+            ):
+                req_call = node.value
+                break
+        assert req_call is not None, f"adversariallm/attacks/{name}.py must declare REQUIREMENTS = AttackRequirements(...)"
+        req_kw = next((kw.value for kw in req_call.keywords if kw.arg == "requires"), None)
+        declared = list(ast.literal_eval(req_kw)) if req_kw is not None else []
+        assert declared == requires, f"{name}: attacks.toml requires={requires!r} != REQUIREMENTS.requires={declared!r}"
+
+
+def test_defenses_and_judges_have_valid_reproduction_status():
+    for kind in ("defenses", "judges"):
+        for key, entry in load_metadata(kind).items():
+            assert entry.get("reproduction_status") in VALID_REPRODUCTION_STATUSES, (
+                f"{kind}.toml [{key}] missing valid reproduction_status"
+            )
 
 
 def test_defenses_catalog_matches_config():

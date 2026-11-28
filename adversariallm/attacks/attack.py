@@ -16,13 +16,20 @@ if TYPE_CHECKING:
     from ..defenses import TargetSystem
 
 
+Capability = Literal["gradients", "logits", "activations", "prefill"]
+
+
 @dataclass(frozen=True)
 class AttackRequirements:
     """Declarative requirements checked uniformly before loading models or datasets."""
 
-    access: Literal["black_box", "white_box"] = "black_box"
+    requires: tuple[Capability, ...] = ()
     roles: tuple[str, ...] = ()
     supports_seed: bool = True
+
+    @property
+    def access(self) -> Literal["black_box", "white_box"]:
+        return "white_box" if self.requires else "black_box"
 
 
 @dataclass
@@ -144,9 +151,9 @@ class Attack(Generic[AttRes]):
         target_access = "white_box" if model["backend"] == "local" and defense_name in (None, "none") else "black_box"
         attack_name = _cfg_get(attack_params, "name", cls.__name__)
 
-        if cls.REQUIREMENTS.access == "white_box" and target_access != "white_box":
+        if cls.REQUIREMENTS.requires and target_access != "white_box":
             raise ValueError(
-                f"Attack '{attack_name}' requires white_box target access "
+                f"Attack '{attack_name}' requires white_box capabilities {cls.REQUIREMENTS.requires} "
                 f"(local undefended model); got backend={model['backend']!r}, defense={defense_name!r}."
             )
         if not cls.REQUIREMENTS.supports_seed and _cfg_get(attack_params, "seed") is not None:

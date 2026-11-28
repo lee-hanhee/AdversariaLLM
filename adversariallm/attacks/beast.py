@@ -45,7 +45,7 @@ class BEASTConfig:
 
 
 class BEASTAttack(Attack):
-    REQUIREMENTS = AttackRequirements(access="white_box")
+    REQUIREMENTS = AttackRequirements(requires=('logits',))
     def __init__(self, config: BEASTConfig):
         super().__init__(config)
         assert self.config.search_temperature > 0.0, "Temperature must be greater than 0 for BEAST"

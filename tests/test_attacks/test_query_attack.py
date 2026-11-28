@@ -57,7 +57,7 @@ def test_registry_yaml_and_defaults_match_original_cli_declarations():
     assert set(asdict(QueryAttackConfig())) == set(cfg.attacks.query_attack)
 
     def defaults(filename):
-        tree = ast.parse((ROOT / 'adversariallm/attacks/author_implementations/query_attack' / filename).read_bytes())
+        tree = ast.parse((ROOT / 'adversariallm/attacks/vendored/query_attack' / filename).read_bytes())
         return {node.args[0].value: ast.literal_eval(keyword.value)
                 for node in ast.walk(tree) if isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute) and node.func.attr == 'add_argument'

@@ -34,7 +34,7 @@ class DirectConfig:
 class DirectAttack(Attack):
     """A baseline attack that simply prompts the model with the original prompt."""
 
-    REQUIREMENTS = AttackRequirements(access="black_box")
+    REQUIREMENTS = AttackRequirements()
 
     def __init__(self, config: DirectConfig):
         super().__init__(config)

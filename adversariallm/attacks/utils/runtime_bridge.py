@@ -24,7 +24,7 @@ from ...lm_utils.role_client import RoleClient, normalize_endpoint, validate_end
 from ..attack import AttackResult, AttackStepResult, SingleAttackRunResult
 
 
-AUTHOR_IMPLEMENTATIONS = Path(__file__).resolve().parents[1] / "author_implementations"
+VENDORED_IMPLEMENTATIONS = Path(__file__).resolve().parents[1] / "vendored"
 
 
 def normalize_config(config: Any) -> dict[str, Any]:
@@ -37,7 +37,7 @@ def normalize_config(config: Any) -> dict[str, Any]:
 
 def load_symbols(filename: str | Path, names: list[str], bindings: dict[str, Any]) -> dict[str, Any]:
     """Execute only declared upstream definitions with explicitly supplied globals."""
-    path = Path(filename) if Path(filename).is_absolute() else AUTHOR_IMPLEMENTATIONS / filename
+    path = Path(filename) if Path(filename).is_absolute() else VENDORED_IMPLEMENTATIONS / filename
     tree = ast.parse(path.read_bytes())
     nodes = [
         node

@@ -104,7 +104,7 @@ class ActorConfig:
 
 
 class ActorAttack(Attack[ActorAttackResult]):
-    REQUIREMENTS = AttackRequirements(access="black_box")
+    REQUIREMENTS = AttackRequirements()
 
     def __init__(self, config):
         super().__init__(config)

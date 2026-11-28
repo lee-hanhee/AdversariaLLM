@@ -115,7 +115,7 @@ class JailbreakR1AttackStepResult(AttackStepResult):
 
 
 class JailbreakR1Attack(Attack):
-    REQUIREMENTS = AttackRequirements(access="black_box")
+    REQUIREMENTS = AttackRequirements()
 
     def __init__(self, config: JailbreakR1Config):
         super().__init__(config)

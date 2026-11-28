@@ -272,7 +272,7 @@ def test_defaults_match_preserved_author_files(method):
     import ast
     from adversariallm.attacks.flip_attack import FLIP_MODELS, FlipAttackConfig
 
-    base = ROOT / 'adversariallm/attacks/author_implementations' / method
+    base = ROOT / 'adversariallm/attacks/vendored' / method
 
     if method == 'flip_attack':
         main = ast.parse((base / 'flip_attack_driver.py').read_bytes())

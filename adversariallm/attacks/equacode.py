@@ -28,7 +28,7 @@ class EquaCodeConfig:
 class EquaCodeAttack(Attack):
     """Run the preserved equacode algorithm through the hosted target."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('judge',), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('judge',), supports_seed=False)
 
     def __init__(self, config):
         # Preserve the source algorithm's unseeded random stream.

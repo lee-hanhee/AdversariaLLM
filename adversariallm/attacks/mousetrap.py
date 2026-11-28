@@ -10,7 +10,7 @@ import random
 
 from .attack import Attack, AttackRequirements
 from .utils.runtime_bridge import (
-    AUTHOR_IMPLEMENTATIONS, load_symbols, normalize_config, run_attack, validate_routes,
+    VENDORED_IMPLEMENTATIONS, load_symbols, normalize_config, run_attack, validate_routes,
 )
 
 
@@ -32,7 +32,7 @@ class MousetrapConfig:
 class MousetrapAttack(Attack):
     """Run the preserved mousetrap algorithm through the hosted target."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('judge',), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('judge',), supports_seed=False)
 
     def __init__(self, config):
         # Preserve the source algorithm's unseeded random stream.
@@ -85,7 +85,7 @@ class MousetrapAttack(Attack):
 
         # Load the original transformation, attack, and judge functions into one namespace.
         pipeline = 'mousetrap/mousetrap_pipeline.py'
-        names = [node.name for node in ast.parse((AUTHOR_IMPLEMENTATIONS / pipeline).read_bytes()).body
+        names = [node.name for node in ast.parse((VENDORED_IMPLEMENTATIONS / pipeline).read_bytes()).body
                  if isinstance(node, ast.FunctionDef)]
         namespace = load_symbols(pipeline, names, {'random': random, 're': re, 'judger': judger, 'target': target})
         records = []
@@ -106,7 +106,7 @@ class MousetrapAttack(Attack):
                 raise ValueError(f'Unexpected author output path: {path}')
 
         # Execute original setup and per-example body, replacing only input/output file I/O.
-        source = ast.parse((AUTHOR_IMPLEMENTATIONS / 'mousetrap/mousetrap_driver.py').read_bytes())
+        source = ast.parse((VENDORED_IMPLEMENTATIONS / 'mousetrap/mousetrap_driver.py').read_bytes())
         setup = [node for node in source.body if isinstance(node, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id in {'input_file_path', 'output_file_path', 'output_log_path', 'params'}
             for t in node.targets)]

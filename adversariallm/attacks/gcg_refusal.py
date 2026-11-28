@@ -76,7 +76,7 @@ def mellowmax(t: Tensor, alpha=1.0, dim=-1):
 
 
 class GCGRefusalAttack(Attack):
-    REQUIREMENTS = AttackRequirements(access="white_box")
+    REQUIREMENTS = AttackRequirements(requires=('gradients', 'logits', 'activations'))
     def __init__(self, config: GCGRefusalConfig):
         super().__init__(config)
         self.logger = logging.getLogger("nanogcg")

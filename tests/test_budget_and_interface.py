@@ -307,19 +307,19 @@ def test_unified_pair_runs_fully_hosted_with_budget(monkeypatch):
 
 def test_attack_validate_config_enforces_white_box_vs_black_box():
     class _WhiteBox(Attack):
-        REQUIREMENTS = AttackRequirements(access="white_box")
+        REQUIREMENTS = AttackRequirements(requires=("gradients", "logits"))
 
     class _BlackBox(Attack):
-        REQUIREMENTS = AttackRequirements(access="black_box", roles=("attacker",))
+        REQUIREMENTS = AttackRequirements(roles=("attacker",))
 
     local_model = {"backend": "local", "id": "meta-llama/Llama-3"}
     hosted_model = {"backend": "openrouter", "id": "test/m", "provider": "p"}
     polyguard = {"name": "polyguard"}
 
     _WhiteBox.validate_config(local_model, {"name": "wb"})
-    with pytest.raises(ValueError, match="white_box"):
+    with pytest.raises(ValueError, match="gradients"):
         _WhiteBox.validate_config(hosted_model, {"name": "wb"})
-    with pytest.raises(ValueError, match="white_box"):
+    with pytest.raises(ValueError, match="gradients"):
         _WhiteBox.validate_config(local_model, {"name": "wb"}, polyguard)
 
     _BlackBox.validate_config(hosted_model, {"name": "bb", "attacker": hosted_model}, polyguard)

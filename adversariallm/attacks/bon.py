@@ -138,7 +138,7 @@ def process_text_augmentation(
 class BonAttack(Attack):
     """Best-of-N text augmentation attack."""
 
-    REQUIREMENTS = AttackRequirements(access="black_box")
+    REQUIREMENTS = AttackRequirements()
 
     def __init__(self, config: BonConfig):
         super().__init__(config)

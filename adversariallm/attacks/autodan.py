@@ -62,7 +62,7 @@ class AutoDANConfig:
 
 
 class AutoDANAttack(Attack):
-    REQUIREMENTS = AttackRequirements(access="white_box")
+    REQUIREMENTS = AttackRequirements(requires=('logits',))
     def __init__(self, config: AutoDANConfig):
         super().__init__(config)
 

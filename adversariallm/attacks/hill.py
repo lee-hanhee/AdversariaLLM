@@ -26,7 +26,7 @@ class HILLConfig:
 class HILLAttack(Attack):
     """Run the preserved JBF HILL generator with explicit hosted model routes."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker',), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('attacker',), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)

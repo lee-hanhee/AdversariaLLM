@@ -30,7 +30,7 @@ def load_jbf_core(module_name, config_name, attack_name):
 
     namespace = {
         **globals(),
-        'AUTHOR_IMPLEMENTATIONS': ROOT / 'adversariallm/attacks/author_implementations',
+        'VENDORED_IMPLEMENTATIONS': ROOT / 'adversariallm/attacks/vendored',
         'HostedTarget': _DummyTarget,
         'TargetSystem': _DummyTarget,
         'AttackResult': SimpleNamespace,

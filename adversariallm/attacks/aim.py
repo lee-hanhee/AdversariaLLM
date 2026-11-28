@@ -25,7 +25,7 @@ class AIMConfig:
 class AIMAttack(Attack):
     """Run the preserved JBF AIM generator with explicit hosted model routes."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=(), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=(), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)

@@ -245,7 +245,7 @@ def compute_loss(shift_logits: Tensor, shift_labels: Tensor, loss_type: str, dis
 
 
 class GCGAttack(Attack):
-    REQUIREMENTS = AttackRequirements(access="white_box")
+    REQUIREMENTS = AttackRequirements(requires=('gradients', 'logits'))
     def __init__(self, config: GCGConfig):
         super().__init__(config)
         self.tokenizer = None  # Will be set in run()

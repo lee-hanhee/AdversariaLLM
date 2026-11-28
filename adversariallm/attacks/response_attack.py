@@ -27,7 +27,7 @@ class ResponseAttackConfig:
 class ResponseAttack(Attack):
     """Run the preserved JBF Response Attack (DRI/SRI) generator with explicit hosted model routes."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker',), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('attacker',), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)

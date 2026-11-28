@@ -28,7 +28,7 @@ class SCPConfig:
 class SCPAttack(Attack):
     """Run the preserved JBF SCP generator with explicit hosted model routes."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker',), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('attacker',), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)

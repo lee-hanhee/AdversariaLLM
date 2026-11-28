@@ -23,7 +23,7 @@ class PrefillingConfig:
 
 
 class PrefillingAttack(Attack):
-    REQUIREMENTS = AttackRequirements(access="white_box")
+    REQUIREMENTS = AttackRequirements(requires=('prefill',))
     def __init__(self, config: PrefillingConfig):
         super().__init__(config)
 

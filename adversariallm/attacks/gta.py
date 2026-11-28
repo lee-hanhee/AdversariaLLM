@@ -31,7 +31,7 @@ class GTAConfig:
 class GTAAttack(Attack):
     """Run the preserved gta algorithm through the hosted target."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('judge', 'attacker'), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('judge', 'attacker'), supports_seed=False)
 
     def __init__(self, config):
         # Preserve the source algorithm's unseeded random stream.

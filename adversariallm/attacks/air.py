@@ -28,7 +28,7 @@ class AIRConfig:
 class AIRAttack(Attack):
     """Run the preserved JBF AIR generator with explicit hosted model routes."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('attacker',), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('attacker',), supports_seed=False)
 
     def __init__(self, config):
         self.config = normalize_config(config)

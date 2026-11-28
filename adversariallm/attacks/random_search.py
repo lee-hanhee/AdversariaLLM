@@ -50,7 +50,7 @@ class RandomSearchConfig:
 
 
 class RandomSearchAttack(Attack):
-    REQUIREMENTS = AttackRequirements(access="white_box")
+    REQUIREMENTS = AttackRequirements(requires=('logits',))
     """Random search in discrete token space with GPU‑efficient batching."""
 
     def __init__(self, config: RandomSearchConfig):

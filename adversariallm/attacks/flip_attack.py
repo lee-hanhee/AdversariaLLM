@@ -7,7 +7,7 @@ import time
 
 from .attack import Attack, AttackRequirements
 from .utils.runtime_bridge import (
-    AUTHOR_IMPLEMENTATIONS, load_symbols, normalize_config, run_attack, validate_routes,
+    VENDORED_IMPLEMENTATIONS, load_symbols, normalize_config, run_attack, validate_routes,
 )
 
 
@@ -52,7 +52,7 @@ FLIP_MODELS = {
 class FlipAttack(Attack):
     """Run the preserved flip_attack algorithm through the hosted target."""
 
-    REQUIREMENTS = AttackRequirements(access='black_box', roles=('judge',), supports_seed=False)
+    REQUIREMENTS = AttackRequirements(roles=('judge',), supports_seed=False)
 
     def __init__(self, config):
         # Preserve the source algorithm's unseeded random stream.
@@ -120,7 +120,7 @@ class FlipAttack(Attack):
             'temperature', 'max_token', 'retry_time', 'failed_sleep_time', 'round_sleep_time')})
 
         # Execute the unchanged per-example loop, binding only dataset/progress and result storage.
-        source = ast.parse((AUTHOR_IMPLEMENTATIONS / 'flip_attack' / 'flip_attack_driver.py').read_bytes())
+        source = ast.parse((VENDORED_IMPLEMENTATIONS / 'flip_attack' / 'flip_attack_driver.py').read_bytes())
         main = next(node for node in source.body if isinstance(node, ast.If))
         loop = next(node for node in main.body if isinstance(node, ast.For))
 
