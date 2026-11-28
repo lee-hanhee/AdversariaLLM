@@ -37,6 +37,9 @@ dependencies = [
     "beartype>=0.20,<1",
   ]
 
+[project.scripts]
+adversariallm = "adversariallm.cli:main"
+
 [tool.setuptools]
 include-package-data = false
 
@@ -45,7 +48,7 @@ include = ["adversariallm", "adversariallm.*"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.format]
 quote-style = "preserve"  # or "single" / "double"

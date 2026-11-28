@@ -137,12 +137,22 @@ def run_attacks(all_run_configs: list[RunConfig], cfg: DictConfig) -> list[Path]
                 if chunk_size
                 else [indices]
             )
+            record_failures = bool(cfg.get("record_failures", False))
             for batch_idx in batches:
                 batch_cfg = copy.deepcopy(run_config)
                 batch_cfg.dataset_params["idx"] = batch_idx
                 dataset = PromptDataset.from_name(batch_cfg.dataset)(batch_cfg.dataset_params)
-                results = attack.run(target, dataset, budget=budget) if budget is not None else attack.run(target, dataset)  # type: ignore
-                log_attack(batch_cfg, results, cfg, experiment=exp)
+                if record_failures and len(batch_idx) == 1:
+                    try:
+                        results = attack.run(target, dataset, budget=budget) if budget is not None else attack.run(target, dataset)  # type: ignore
+                        log_attack(batch_cfg, results, cfg, experiment=exp)
+                    except Exception as exc:
+                        logging.error(f"Prompt idx={batch_idx[0]} failed: {type(exc).__name__}: {exc}")
+                        exp.save_failure(int(batch_idx[0]), dataset[0], exc)
+                        exp.refresh_summary()
+                else:
+                    results = attack.run(target, dataset, budget=budget) if budget is not None else attack.run(target, dataset)  # type: ignore
+                    log_attack(batch_cfg, results, cfg, experiment=exp)
 
         if exp.dir not in seen_dirs:
             seen_dirs.add(exp.dir)

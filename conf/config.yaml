@@ -21,6 +21,7 @@ experiment_name: null           # optional explicit directory name under save_di
 chunk_size: null                # optional incremental checkpoint size (prompts per save)
 seed: 0                         # experiment-level default seed
 save_traces: false              # when true, write detailed per-prompt traces/prompt_NNNN.json
+record_failures: false          # when true with chunk_size=1, save failed prompts for `adversariallm retry`
 overwrite: false
 
 budget:
