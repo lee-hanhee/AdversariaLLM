@@ -19,7 +19,7 @@ def test_collect_configs_includes_defense(monkeypatch):
             return lambda _cfg: _DummyDataset()
 
     monkeypatch.setattr(run_attacks, "PromptDataset", _DummyPromptDataset)
-    monkeypatch.setattr(run_attacks, "filter_config", lambda rc, _dset_len, overwrite=False: rc)
+    monkeypatch.setattr(run_attacks, "filter_config", lambda rc, _dset_len, **_kwargs: rc)
 
     cfg = OmegaConf.create(
         {
@@ -70,7 +70,7 @@ def test_collect_configs_rejects_unsupported_attack_before_loading_dataset(monke
         run_attacks.collect_configs(cfg)
 
 
-def test_runner_builds_and_passes_target_system(monkeypatch):
+def test_runner_builds_and_passes_target_system(monkeypatch, tmp_path):
     from adversariallm.io_utils.config import RunConfig
 
     sentinel_target = object()
@@ -106,9 +106,9 @@ def test_runner_builds_and_passes_target_system(monkeypatch):
         attack_params={"name": "direct"},
         defense_params=None,
     )
-    cfg = OmegaConf.create({"save_dir": "/tmp", "embed_dir": "/tmp"})
+    cfg = OmegaConf.create({"save_dir": str(tmp_path)})
 
-    run_attacks.run_attacks([rc], cfg, "2026-04-06/00-00-00")
+    run_attacks.run_attacks([rc], cfg)
 
     assert events == ["attack", "target"]
     assert calls["run_args"] == (sentinel_target, [])
@@ -126,8 +126,7 @@ def test_collect_configs_resolves_interpolations_with_defense(monkeypatch):
         def from_name(_name):
             return lambda _cfg: _DummyDataset()
 
-    def _filter_and_resolve(rc, _dset_len, overwrite=False):
-        del overwrite
+    def _filter_and_resolve(rc, _dset_len, **_kwargs):
         OmegaConf.resolve(rc.attack_params)
         return rc
 

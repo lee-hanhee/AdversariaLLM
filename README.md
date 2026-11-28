@@ -146,12 +146,17 @@ By default, all completions are evaluated using **StrongREJECT**. You can change
 classifiers: ["strong_reject", "harmbench", "custom_judge"]
 ```
 
-### Running Judges Separately
+### Running Judges Separately & Rejudging
 ```bash
-python run_judges.py \
-    judge=strong_reject
+# Judge all unjudged experiments in outputs/
+python run_judges.py classifier=strong_reject
+
+# Judge a single experiment directory
+python run_judges.py experiment=outputs/<experiment_id> classifier=harmbench
+
+# Rejudge an experiment without touching immutable attack runs
+python run_judges.py experiment=outputs/<experiment_id> classifier=strong_reject overwrite=true
 ```
-will judge all files with strong_reject which haven not been judged yet.
 
 
 ## 🔧 Advanced Usage
@@ -227,13 +232,24 @@ python run_attacks.py -m \
 
 ## 📈 Results and Analysis
 
-Results are saved in the configured output directory with the following structure:
-```
+Each experiment is stored in a self-contained, deterministic directory under `save_dir` (no external database required). Re-running the same command resumes automatically by skipping completed `runs/prompt_*.json` files, and judges write separate sidecars without modifying attack outputs:
+
+```text
 outputs/
-├── YYYY-MM-DD/HH-MM-SS/{i}/run.json
-...
-└── YYYY-MM-DD/HH-MM-SS/{i}/run.json
+└── <attack>__<model>__<dataset>__<defense>__<hash8>/
+    ├── config.json
+    ├── runs/
+    │   ├── prompt_0000.json
+    │   └── prompt_0001.json
+    ├── embeddings/            # optional, co-located .safetensors
+    └── judges/
+        └── strong_reject/
+            ├── meta.json
+            ├── prompt_0000.json
+            └── prompt_0001.json
 ```
+
+Component metadata (licenses, repositories, papers, and upstream pins) lives in [`data/metadata/`](data/metadata/) (`attacks.toml`, `defenses.toml`, `judges.toml`, `datasets.toml`). See [`docs/porting.md`](docs/porting.md) for the attack porting and verification workflow.
 
 ### Visualization & Evaluation (WIP)
 Generate plots and analysis with `visualize_results.ipynb` in `evaluations/`

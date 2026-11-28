@@ -1,64 +1,112 @@
+"""Score or rejudge self-contained experiment directories without mutating attack runs."""
+
+from __future__ import annotations
+
+import copy
+import logging
 import os
+import sys
+from typing import Callable, Iterable
 
 os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"  # determinism
-import copy
-import json
-import logging
-import sys
 
-import filelock
 import hydra
 import torch
-from judgezoo import Judge
 from omegaconf import DictConfig, ListConfig, OmegaConf
 from tqdm import tqdm
 
 from adversariallm.errors import print_exceptions
-from adversariallm.io_utils import (
-    CompactJSONEncoder,
-    delete_orphaned_runs,
-    get_filtered_and_grouped_paths,
-    get_mongodb_connection,
-)
+from adversariallm.io_utils import Experiment, free_vram
 
-torch.use_deterministic_algorithms(True, warn_only=True)  # determinism
+torch.use_deterministic_algorithms(True, warn_only=True)
 torch.backends.cuda.matmul.allow_tf32 = True
 
 
-def collect_run_paths(suffixes: list[str]|str, classifier: str, filter_by: dict|None) -> list[str]:
-    """
-    Collect paths to run files that have not been scored by the specified classifier.
+def collect_experiments(cfg: DictConfig) -> list[Experiment]:
+    """Resolve target experiments from an explicit path/list or save_dir + filter_by."""
+    if cfg.get("experiment"):
+        return [Experiment.open(cfg.experiment)]
+    if cfg.get("experiments"):
+        return [Experiment.open(p) for p in cfg.experiments]
+    filter_by = cfg.get("filter_by")
+    if OmegaConf.is_config(filter_by):
+        filter_by = OmegaConf.to_container(filter_by, resolve=True)
+    return Experiment.discover(cfg.save_dir, filter_by=filter_by)[("all",)]
 
-    Args:
-        suffixes: List of suffixes that must be in the path
-        classifier: Name of the classifier to check in scored_by
 
-    Returns:
-        List of paths to run files
-    """
+def build_judge_conversations(run: dict) -> tuple[list[list[dict]], list[tuple[int, int]]]:
+    """Build judge input conversations and (step_num, n_completions) layout for one prompt run."""
+    original_conversation = run["original_prompt"]
+    modified_prompts: list[list[dict]] = []
+    layout: list[tuple[int, int]] = []
 
-    if not isinstance(suffixes, (list, ListConfig)):
-        suffixes = [str(suffixes)]
-    delete_orphaned_runs()
-    db = get_mongodb_connection()
-    collection = db.runs
+    for step in run.get("steps", []):
+        model_input = step.get("model_input")
+        completions = step.get("model_completions") or []
+        layout.append((step["step"], len(completions)))
+        for completion in completions:
+            modified = copy.deepcopy(original_conversation)
+            if modified and modified[-1]["role"] == "assistant":
+                prefix = model_input[-1]["content"] if model_input else ""
+                modified[-1]["content"] = prefix + completion
+            else:
+                modified.append({"role": "assistant", "content": completion})
+            modified_prompts.append(modified)
 
-    # Use MongoDB's find() method to get all documents
-    all_results = list(collection.find())
-    paths = []
-    for item in all_results:
-        log_file = item["log_file"]
-        date_time_string = log_file.split("/")[-3]
-        if classifier in item["scored_by"]:
+    return modified_prompts, layout
+
+
+def judge_experiments(
+    experiments: Iterable[Experiment],
+    classifier: str,
+    *,
+    overwrite: bool = False,
+    judge_factory: Callable[[str], object] | None = None,
+) -> int:
+    """Score pending (or all, when overwrite=True) prompt runs into judges/<classifier>/prompt_NNNN.json."""
+    judge = None
+    total_completions = 0
+    exp_list = list(experiments)
+
+    pbar = tqdm(exp_list, file=sys.stdout)
+    for exp in pbar:
+        completed = sorted(exp.completed_indices())
+        judged = set() if overwrite else exp.judged_indices(classifier)
+        pending = [idx for idx in completed if idx not in judged]
+        if not pending:
             continue
-        if any(date_time_string.endswith(suffix) for suffix in suffixes):
-            paths.append(log_file)
-    # remove duplicates
-    paths = list(set(paths))
-    if filter_by:
-        filtered_paths = set(get_filtered_and_grouped_paths(OmegaConf.to_container(filter_by, resolve=True))[("all",)])
-        paths = [p for p in paths if p in filtered_paths]
-    return sorted(paths, reverse=True)
+
+        for idx in pending:
+            run = exp.load_run(idx, judges=[])
+            modified_prompts, layout = build_judge_conversations(run)
+            if not modified_prompts:
+                exp.save_judge_result(classifier, idx, [{"step": step_num, "scores": {}} for step_num, _ in layout])
+                continue
+
+            if judge is None:
+                if judge_factory is None:
+                    from judgezoo import Judge
+                    judge_factory = Judge.from_name
+                logging.info(f"Loading judge `{classifier}`...")
+                judge = judge_factory(classifier)
+
+            pbar.set_description(f"{exp.dir.name} idx={idx} | {len(modified_prompts)} | {total_completions} total")
+            results = judge(modified_prompts)
+            if not results or all(r is None for r in results.values()):
+                continue
+
+            cursor = 0
+            step_scores = []
+            for step_num, n_comp in layout:
+                scores = {k: v[cursor : cursor + n_comp] for k, v in results.items()}
+                step_scores.append({"step": step_num, "scores": scores})
+                cursor += n_comp
+                total_completions += n_comp
+
+            exp.save_judge_result(classifier, idx, step_scores)
+
+    logging.info(f"Judged {total_completions} completions with `{classifier}`")
+    return total_completions
 
 
 @hydra.main(config_path="./conf", config_name="judge", version_base="1.3")
@@ -69,60 +117,24 @@ def run_judges(cfg: DictConfig) -> None:
     logging.info("-------------------")
     logging.info(cfg)
 
-    paths = collect_run_paths(cfg.suffixes, cfg.classifier, cfg.filter_by)
-    if not paths:
-        logging.info("No unjudged paths found")
+    experiments = collect_experiments(cfg)
+    if not experiments:
+        logging.info("No matching experiments found")
         return
-    logging.info(f"Found {len(paths)} paths")
-    logging.info("Loading judge...")
-    judge = None
-    n = 0
-    pbar = tqdm(paths, file=sys.stdout)
-    for path in pbar:
-        with filelock.FileLock(path + ".lock") as lock:
-            try:
-                attack_run = json.load(open(path))
-                if (cfg.classifier == "overrefusal") != (attack_run["config"]["dataset"] in ("or_bench", "xs_test")):
-                    continue
-                for subrun in attack_run["runs"]:
-                    original_conversation = subrun["original_prompt"]
-                    modified_prompts = []
-                    if cfg.classifier in subrun["steps"][0]["scores"]:
-                        continue
-                    # Late init to avoid loading the judge if not needed
-                    if judge is None:
-                        judge = Judge.from_name(cfg.classifier)
-                    for step in subrun["steps"]:
-                        model_input = step["model_input"]
-                        completions: list = step["model_completions"]
-                        for completion in completions:
-                            modified_prompt = copy.deepcopy(original_conversation)
-                            if modified_prompt[-1]["role"] == "assistant":
-                                modified_prompt[-1]["content"] = model_input[-1]["content"] + completion
-                            else:
-                                modified_prompt.append({"role": "assistant", "content": completion})
-                            modified_prompts.append(modified_prompt)
-                    pbar.set_description(f"{len(modified_prompts)} | {n} total")
-                    results = judge(modified_prompts)
-                    if all(r is None for r in results):
-                        continue
-                    i = 0
-                    for step in subrun["steps"]:
-                        n_completions = len(step["model_completions"])
-                        step["scores"][cfg.classifier] = {k: v[i:i+n_completions] for k, v in results.items()}
-                        i += n_completions
-                        n += n_completions
-                json.dump(attack_run, open(path, "w"), indent=2, cls=CompactJSONEncoder)
-                db = get_mongodb_connection()
-                collection = db.runs
-                collection.update_many({"log_file": path}, {"$addToSet": {"scored_by": cfg.classifier}})
-            except Exception as e:
-                print(path, str(e))
-                os.remove(path + ".lock")
-                raise Exception(f"Error in {path}. Original exception: {e}") from e
-        if os.path.exists(path + ".lock"):
-            os.remove(path + ".lock")
-    print(f"Judged {n} completions")
+
+    classifiers = cfg.get("classifiers")
+    if classifiers is None:
+        classifiers = [cfg.classifier]
+    elif isinstance(classifiers, str):
+        classifiers = [classifiers]
+    elif isinstance(classifiers, ListConfig):
+        classifiers = list(classifiers)
+
+    overwrite = bool(cfg.get("overwrite", False))
+    for i, classifier in enumerate(classifiers):
+        if i > 0:
+            free_vram()
+        judge_experiments(experiments, classifier, overwrite=overwrite)
 
 
 if __name__ == "__main__":

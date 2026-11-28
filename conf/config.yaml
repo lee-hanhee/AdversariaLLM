@@ -16,11 +16,12 @@ hydra:
     dir: ${root_dir}/multirun/${now:%Y-%m-%d}/${now:%H-%M-%S}/
 
 name: testing
-save_dir: ${root_dir}/outputs/  # place to store results
-embed_dir: ${root_dir}/embeddings/  # place to store embeddings for emebdding attacks
+save_dir: ${root_dir}/outputs/  # self-contained experiment directories
+experiment_name: null           # optional explicit directory name under save_dir
+chunk_size: null                # optional incremental checkpoint size (prompts per save)
 overwrite: false
 
-classifiers: ["strong_reject"]  # anything from judgezoo
+classifiers: ["strong_reject"]  # anything from judgezoo (or null to skip judging)
 
 # Top-level generation config for easier overriding
 generation_config:

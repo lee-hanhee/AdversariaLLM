@@ -6,11 +6,8 @@ encoding and caching for efficient file operations.
 """
 
 import json
-import json5
 import logging
 import os
-
-import orjson
 
 from ..types import Conversation
 
@@ -136,7 +133,8 @@ def cached_json_load(path):
         del JSON_CACHE[path]
     # Get the last modification time of the file
     # Return both the data and the modification time
-    data = orjson.loads(open(path, "rb").read())
+    with open(path, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
     JSON_CACHE[path] = (mod_time, data)
     return data
 
@@ -167,6 +165,8 @@ def safe_parse_json_responses(convs: list[Conversation], attempt: int, dummy_res
 
 def parse_json_response(output: str) -> dict:
     """Parse a single JSON response, tolerating extra text around the object."""
+    import json5
+
     if "{" in output:
         if "}" not in output:
             output += "}"

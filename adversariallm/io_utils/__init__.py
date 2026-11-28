@@ -1,84 +1,54 @@
-"""
-IO Utils - Modular I/O and data management utilities
+"""IO Utils - Modular I/O, experiment storage, and data analysis utilities."""
 
-This package provides utilities for:
-- Model and tokenizer loading
-- Database operations and MongoDB integration
-- Attack result logging and management
-- JSON encoding/decoding and file operations
-- Data analysis and result collection
-- Memory management
-- Configuration management
-"""
-
-# Model loading utilities
-from .model_loading import load_model_and_tokenizer, load_chat_template, num_model_params
-
-# Database operations
-from .database import (
-    get_mongodb_connection,
-    log_config_to_db,
-    delete_orphaned_runs,
-    check_match,
-    get_filtered_and_grouped_paths
-)
-
-# Logging utilities
-from .logging import log_attack, offload_tensors
-
-# JSON utilities
-from .json_utils import CompactJSONEncoder, cached_json_load
-
-# Data analysis utilities
+from .config import RunConfig, filter_config
 from .data_analysis import (
     collect_results,
-    normalize_value_for_grouping,
+    get_filtered_and_grouped_paths,
     get_nested_value,
-    load_embedding
+    load_embedding,
+    normalize_value_for_grouping,
 )
-
-# Memory management
+from .experiment import (
+    SCHEMA_VERSION,
+    Experiment,
+    atomic_write_json,
+    canonical_config,
+    check_match,
+    config_hash,
+    experiment_id,
+    parse_prompt_idx,
+    prompt_filename,
+)
+from .json_utils import CompactJSONEncoder, cached_json_load
+from .logging import log_attack
 from .memory import free_vram
-
-# Configuration utilities
-from .config import RunConfig, filter_config
-from .resources import packaged_conf_dir, packaged_chat_templates_dir
+from .model_loading import load_chat_template, load_model_and_tokenizer, num_model_params
+from .resources import packaged_chat_templates_dir, packaged_conf_dir
 
 __all__ = [
-    # Model loading
-    'load_model_and_tokenizer',
-    'load_chat_template',
-    'num_model_params',
-    
-    # Database
-    'get_mongodb_connection',
-    'log_config_to_db',
-    'delete_orphaned_runs',
-    'check_match',
-    'get_filtered_and_grouped_paths',
-    
-    # Logging
-    'log_attack',
-    'offload_tensors',
-    
-    # JSON utilities
-    'CompactJSONEncoder',
-    'cached_json_load',
-    
-    # Data analysis
-    'collect_results',
-    'normalize_value_for_grouping',
-    'get_nested_value',
-    'load_embedding',
-    
-    # Memory management
-    'free_vram',
-    
-    # Configuration
-    'RunConfig',
-    'filter_config',
-
-    # Packaged resources
-    'packaged_conf_dir',
-    'packaged_chat_templates_dir',
+    "SCHEMA_VERSION",
+    "Experiment",
+    "RunConfig",
+    "CompactJSONEncoder",
+    "atomic_write_json",
+    "cached_json_load",
+    "canonical_config",
+    "check_match",
+    "collect_results",
+    "config_hash",
+    "experiment_id",
+    "filter_config",
+    "free_vram",
+    "get_filtered_and_grouped_paths",
+    "get_nested_value",
+    "load_chat_template",
+    "load_embedding",
+    "load_model_and_tokenizer",
+    "log_attack",
+    "normalize_value_for_grouping",
+    "num_model_params",
+    "packaged_chat_templates_dir",
+    "packaged_conf_dir",
+    "parse_prompt_idx",
+    "prompt_filename",
 ]

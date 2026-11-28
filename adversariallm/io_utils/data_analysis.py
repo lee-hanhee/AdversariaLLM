@@ -1,138 +1,82 @@
-"""
-Data analysis and result collection utilities.
+"""Data analysis and result collection over self-contained Experiment directories."""
 
-This module provides functions for analyzing attack results, collecting
-metrics, and processing experimental data.
-"""
+from __future__ import annotations
 
-import os
 from collections import defaultdict
-import safetensors.torch
+from pathlib import Path
+from typing import Any, Iterable
 
-from .json_utils import cached_json_load
+from .experiment import Experiment, _get_nested, _normalize_group_value
 from .model_loading import num_model_params
 
 
-def normalize_value_for_grouping(value):
-    """
-    Normalize a value for consistent grouping.
-
-    Converts numeric values to a canonical form to ensure that 0 and 0.0,
-    or 1 and 1.0, etc. are treated as identical for grouping purposes.
-    For dictionaries and lists, recursively normalizes all contained values.
-    """
-    if isinstance(value, dict):
-        return {k: normalize_value_for_grouping(v) for k, v in value.items()}
-    elif isinstance(value, (list, tuple)):
-        normalized_list = [normalize_value_for_grouping(item) for item in value]
-        return type(value)(normalized_list)  # preserve the original type (list or tuple)
-    elif isinstance(value, (int, float)):
-        # Convert to int if it's a whole number, otherwise keep as float
-        if isinstance(value, float) and value.is_integer():
-            return int(value)
-        return value
-    return value
+def normalize_value_for_grouping(value: Any) -> Any:
+    return _normalize_group_value(value)
 
 
-def get_nested_value(data: dict, path: list[str], default="unknown"):
-    """
-    Safely retrieves a value from a nested dictionary using a path list/tuple.
-
-    Args:
-        data (dict): The dictionary to search within.
-        path (list or tuple): A list/tuple of keys representing the path.
-        default: The value to return if the path is invalid or value not found.
-
-    Returns:
-        The value found at the path, or the default value.
-    """
-    current = data
-    for key in path:
-        if isinstance(current, dict) and key in current:
-            current = current[key]
-        else:
-            return default # Path doesn't exist or intermediate element isn't a dict
-    return current
+def get_nested_value(data: dict[str, Any], path: list[str], default: Any = "unknown") -> Any:
+    return _get_nested(data, path, default=default)
 
 
-def _gather(value, prefix: tuple[str], out):
-    """
-    Recursively collect every numeric leaf (float / int or list of them)
-    and store it under its full path.
-    """
-    # leaf node: number or list of numbers
-    if isinstance(value, (int, float, str)) or isinstance(value, list) and value and isinstance(value[0], (int, float, str)):
-        if len(prefix) == 1:
-            prefix = prefix[0]
-        out[prefix].append(value)
-    elif isinstance(value, dict):                     # keep descending
+def get_filtered_and_grouped_paths(
+    filter_by: dict[str, Any] | None,
+    group_by: Iterable[str] | None = None,
+    save_dir: str | Path = "outputs",
+) -> dict[tuple[str, ...], list[str]]:
+    """Discover experiment directories under save_dir filtered and grouped by config."""
+    grouped = Experiment.discover(save_dir, filter_by=filter_by, group_by=group_by)
+    return {group: [str(exp.dir) for exp in exps] for group, exps in grouped.items()}
+
+
+def _gather(value: Any, prefix: tuple[str, ...], out: dict) -> None:
+    if isinstance(value, (int, float, str)) or (
+        isinstance(value, list) and value and isinstance(value[0], (int, float, str))
+    ):
+        key: str | tuple[str, ...] = prefix[0] if len(prefix) == 1 else prefix
+        out[key].append(value)
+    elif isinstance(value, dict):
         for k, v in value.items():
             _gather(v, prefix + (k,), out)
-    elif isinstance(value, list):                     # list of containers
-        if value and isinstance(value[0], (dict, list)):
-            for v in value:
-                _gather(v, prefix, out)               # sub-lists of dicts
+    elif isinstance(value, list) and value and isinstance(value[0], (dict, list)):
+        for v in value:
+            _gather(v, prefix, out)
 
 
-def collect_results(paths, infer_sampling_flops=False) -> dict[tuple[str], dict[str|tuple[str], list[float]]]:
-    """
-    Loads JSONs corresponding to a list of paths from disk.
-
-    Parameters
-    ----------
-    paths : dict
-        A dictionary where keys are group identifiers (tuples of strings)
-        and values are lists of log paths.
-    infer_sampling_flops : bool
-        If True, the number of FLOPS for sampling is inferred from the model parameters and the max_new_tokens.
-
-    Returns
-    -------
-    dict
-        A dictionary where keys are group identifiers (tuples of strings)
-        and values are dictionaries of collected metrics.
-    """
-    all_results = {}
-    for k, v in paths.items():
-        aggregated_results = defaultdict(list)
-        for path in v:
-            try:
-                results = cached_json_load(path)
-                for run in results["runs"]:
-                    collected_metrics = defaultdict(list)
-                    for step in run["steps"]:
-                        if infer_sampling_flops:
-                            max_new_tokens = results["config"]["attack_params"]["generation_config"]["max_new_tokens"]
-                            model_params = num_model_params(results["config"]["model_params"]["id"])
-                            step["flops_sampling_prefill_cache"] = model_params * len(step["model_input_tokens"]) * 2
-                            step["flops_sampling_generation"] = model_params * max_new_tokens * 2
-                        for metric in step.keys():
-                            # this will fill collected_metrics with values from step[metric]
-                            # and handles nested containers
-                            _gather(step[metric], (metric,), collected_metrics)
-                    for metric, v in collected_metrics.items():
-                        aggregated_results[metric].append(v)
-            except Exception as e:
-                print(f"Error loading {path}")
-                raise e
-        all_results[k] = aggregated_results
+def collect_results(
+    paths: dict[tuple[str, ...], list[str | Path]],
+    infer_sampling_flops: bool = False,
+    judges: Iterable[str] | None = None,
+) -> dict[tuple[str, ...], dict[str | tuple[str, ...], list]]:
+    """Load experiment directories from disk, merging sidecar judge scores."""
+    all_results: dict[tuple[str, ...], dict[str | tuple[str, ...], list]] = {}
+    for group_key, exp_paths in paths.items():
+        aggregated: dict[str | tuple[str, ...], list] = defaultdict(list)
+        for path in exp_paths:
+            exp = Experiment.open(path)
+            cfg = exp.config
+            for run in exp.iter_runs(judges=judges):
+                collected: dict[str | tuple[str, ...], list] = defaultdict(list)
+                for step in run.get("steps", []):
+                    if infer_sampling_flops:
+                        max_new_tokens = cfg["attack_params"]["generation_config"]["max_new_tokens"]
+                        model_params = num_model_params(cfg["model_params"]["id"])
+                        step["flops_sampling_prefill_cache"] = model_params * len(step["model_input_tokens"]) * 2
+                        step["flops_sampling_generation"] = model_params * max_new_tokens * 2
+                    for metric, value in step.items():
+                        _gather(value, (metric,), collected)
+                for metric, values in collected.items():
+                    aggregated[metric].append(values)
+        all_results[group_key] = aggregated
     return all_results
 
 
+def load_embedding(path: str | Path, experiment_dir: str | Path | None = None):
+    """Load an offloaded embedding tensor (resolving relative paths inside an experiment dir)."""
+    import safetensors.torch
 
-
-def load_embedding(path):
-    """
-    Load an embedding from a file.
-
-    Args:
-        path (str): Path to the embedding file.
-
-    Returns:
-        np.ndarray: The loaded embedding.
-    """
-    if not os.path.exists(path):
-        raise FileNotFoundError(f"Embedding file not found: {path}")
-
-    # Load the embedding from the file
-    return safetensors.torch.load_file(path, device="cpu")["embeddings"]
+    resolved = Path(path)
+    if not resolved.is_absolute() and experiment_dir is not None:
+        resolved = Path(experiment_dir) / resolved
+    if not resolved.exists():
+        raise FileNotFoundError(f"Embedding file not found: {resolved}")
+    return safetensors.torch.load_file(str(resolved), device="cpu")["embeddings"]

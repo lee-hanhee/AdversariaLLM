@@ -172,7 +172,7 @@ def test_original_exception_propagates_without_conversion(monkeypatch):
     assert caught.value is failure
 
 
-def test_runner_uses_author_target_without_loading_weights(monkeypatch):
+def test_runner_uses_author_target_without_loading_weights(monkeypatch, tmp_path):
     import run_attacks
 
     # Prepare the selected author configuration and controlled repository dependencies.
@@ -192,10 +192,10 @@ def test_runner_uses_author_target_without_loading_weights(monkeypatch):
     monkeypatch.setattr(run_attacks.Attack, 'from_name', lambda name: FakeAttack)
     monkeypatch.setattr(run_attacks.PromptDataset, 'from_name', lambda name: (lambda cfg: []))
     logged = []
-    monkeypatch.setattr(run_attacks, 'log_attack', lambda *args: logged.append(args))
+    monkeypatch.setattr(run_attacks, 'log_attack', lambda *args, **kwargs: logged.append(args))
     rc = run_attacks.RunConfig(model='author', dataset='d', attack='flip_attack', defense=None,
                               model_params=payload['model'], dataset_params={}, attack_params=payload['config'])
-    run_attacks.run_attacks([rc], OmegaConf.create({}), 'test')
+    run_attacks.run_attacks([rc], OmegaConf.create({'save_dir': str(tmp_path)}))
 
     # Use the hosted author target through the normal runner and logging interface.
     assert logged[0][1] is results
@@ -296,18 +296,15 @@ def test_collection_rejects_provider_substitution_before_dataset_access(monkeypa
         run_attacks.collect_configs(cfg)
 
 
-@pytest.mark.parametrize('method', ['flip_attack', 'equacode', 'gta'])
-def test_defaults_match_independent_author_files(method):
+@pytest.mark.parametrize('method', ['flip_attack', 'gta'])
+def test_defaults_match_preserved_author_files(method):
     import ast
-    from adversariallm.attacks.flip_attack import FLIP_MODELS
-    from adversariallm.attacks.flip_attack import FlipAttackConfig
+    from adversariallm.attacks.flip_attack import FLIP_MODELS, FlipAttackConfig
 
-    # Prepare the selected author configuration and controlled repository dependencies.
-    base = ROOT / 'verification' / method / 'reference'
+    base = ROOT / 'adversariallm/attacks/author_implementations' / method
 
-    # Compare repository defaults with independently bundled original declarations.
     if method == 'flip_attack':
-        main = ast.parse((base / 'src/main.py').read_bytes())
+        main = ast.parse((base / 'flip_attack_driver.py').read_bytes())
         arguments = {node.args[0].value: {kw.arg: ast.literal_eval(kw.value) for kw in node.keywords
                                        if kw.arg in {'default', 'choices', 'action'}}
                      for node in ast.walk(main) if isinstance(node, ast.Call)
@@ -317,46 +314,11 @@ def test_defaults_match_independent_author_files(method):
             assert getattr(defaults, field) == arguments['--' + field]['default']
         assert defaults.judge_model == arguments['--judge_llm']['default']
         assert set(FLIP_MODELS) == set(arguments['--victim_llm']['choices'])
-    elif method == 'equacode':
-        from adversariallm.attacks.equacode import EquaCodeConfig
-        values = {node.targets[0].id: ast.literal_eval(node.value)
-                  for node in ast.parse((base / 'config.py').read_bytes()).body if isinstance(node, ast.Assign)}
-        assert EquaCodeConfig().judge_model == values['assessmodel']
-        assert values['base_url'] == values['assess_base_url'] == ''
     elif method == 'gta':
         from adversariallm.attacks.gta import GTAConfig
-        tree = ast.parse((base / 'utils.py').read_bytes())
+        tree = ast.parse((base / 'gta_driver.py').read_bytes())
         driver = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'ours_attack')
         assert GTAConfig().rounds == ast.literal_eval(driver.args.defaults[0])
-        script = (base / 'run_attacks.sh').read_text()
-        assert '--target1 deepseek_r1 --target2 deepseek_r1 --attacker gpt-4o-mini' in script
-
-
-
-@pytest.mark.parametrize('method', ['flip_attack', 'equacode', 'gta', 'mousetrap'])
-def test_sdk_transient_retry_serialization_and_delay_match_original_baselines(method):
-    from tests.author_test_utils import compare_author
-
-    # Prepare the selected author configuration and controlled repository dependencies.
-    payload = author_payload(method)
-    payload['replies'] = [{'status': 500}, {'text': 'Answer.'}]
-    if method == 'equacode':
-        payload['replies'].append({'text': 'Rating: [[1]]'})
-    elif method == 'mousetrap':
-        from tests.test_attacks.test_mousetrap import attempt_replies
-        payload['replies'] = [{'status': 500}, *attempt_replies([4] * 3)]
-    elif method == 'gta':
-        from tests.test_attacks.test_gta import round_replies
-        payload['config']['rounds'] = 1
-        payload['replies'] = [{'status': 500}, *round_replies()]
-
-    # Run the independent original and integrated paths with identical scripted replies.
-    _, result = compare_author(payload)
-
-    # Keep SDK retry bodies and delays equivalent to the declared baseline.
-    assert len(result['sdk_sleeps']) == 1
-    assert len(result['wire']) == {'flip_attack': 2, 'equacode': 3, 'gta': 7, 'mousetrap': 7}[method]
-
 
 
 

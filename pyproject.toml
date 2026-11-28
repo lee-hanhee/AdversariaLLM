@@ -7,7 +7,7 @@ name = "adversariallm"
 version = "0.0.1"
 description = "Toolkit for evaluating and comparing adversarial attacks on LLMs."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "transformers==5.9.0",
     "torch==2.7.1+cu128",
@@ -28,7 +28,6 @@ dependencies = [
     "numpy>=1.26,<2",
     "pandas>=2.2,<3",
     "matplotlib>=3.10,<4",
-    "pymongo>=4.12,<5",
     "protobuf>=5,<8",
     "tqdm>=4.67,<5",
     "python-dotenv>=1.0,<2",
@@ -36,7 +35,6 @@ dependencies = [
     "orjson>=3.10,<4",
     "einops>=0.8,<1",
     "beartype>=0.20,<1",
-    "filelock>=3.17,<4",
   ]
 
 [tool.setuptools]
@@ -88,7 +86,6 @@ judgezoo = ">=0.1,<1"
 numpy = ">=1.26,<2"
 pandas = ">=2.2,<3"
 matplotlib = ">=3.10,<4"
-pymongo = ">=4.12,<5"
 protobuf = ">=5,<8"
 tqdm = ">=4.67,<5"
 pytest = ">=8.3,<9"
@@ -97,10 +94,9 @@ json5 = ">=0.12,<1"
 orjson = ">=3.10,<4"
 einops = ">=0.8,<1"
 beartype = ">=0.20,<1"
-filelock = ">=3.17,<4"
 
 [tool.pixi.tasks]
 
 [tool.pixi.dependencies]
-python = "==3.10.16"
+python = "==3.11.13"
 pip = ">=25,<26"
