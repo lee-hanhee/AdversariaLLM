@@ -11,7 +11,7 @@ import torch
 from omegaconf import DictConfig, ListConfig, OmegaConf
 
 from adversariallm.attacks import Attack, AttackResult
-from adversariallm.attacks.utils.author_runtime import OpenRouterTarget
+from adversariallm.budget import Budget
 from adversariallm.dataset import PromptDataset
 from adversariallm.defenses import build_target_system, validate_defense_compatibility
 from adversariallm.errors import print_exceptions
@@ -49,13 +49,7 @@ def collect_configs(cfg: DictConfig) -> list[RunConfig]:
         for _defense, defense_params in defenses_to_run:
             validate_defense_compatibility(attack, defense_params)
             for _model, model_params in models_to_run:
-                requires_hosted = getattr(attack_cls, "REQUIRES_HOSTED_TARGET", False)
-                if requires_hosted:
-                    attack_cls.validate_config(model_params, attack_params)
-                    if defense_params.get("name", "none") not in (None, "none"):
-                        raise ValueError("Original author execution does not support runtime defenses.")
-                elif model_params.get("backend", "local") != "local":
-                    raise ValueError("OpenRouter targets are supported only by the integrated author attacks.")
+                attack_cls.validate_config(model_params, attack_params, defense_params)
 
     save_dir = cfg.get("save_dir", "outputs")
     experiment_name = cfg.get("experiment_name", None)
@@ -94,22 +88,21 @@ def run_attacks(all_run_configs: list[RunConfig], cfg: DictConfig) -> list[Path]
     last_model = None
     last_attack = None
     last_defense = None
-    hosted_target = None
     model, tokenizer = None, None
     touched_experiments: list[Path] = []
     seen_dirs: set[Path] = set()
     chunk_size = cfg.get("chunk_size", None)
     experiment_name = cfg.get("experiment_name", None)
+    max_cost_usd = cfg.get("max_cost_usd", None)
+    budget = Budget(max_cost_usd=max_cost_usd) if max_cost_usd is not None else None
 
     for run_config in all_run_configs:
         if last_model != run_config.model:
             logging.info(f"Target: {run_config.model}\n{OmegaConf.to_yaml(run_config.model_params, resolve=True)}")
             last_model = run_config.model
             if run_config.model_params.get("backend", "local") in ("openrouter", "litellm"):
-                hosted_target = OpenRouterTarget(run_config.model_params)
                 model, tokenizer = None, None
             else:
-                hosted_target = None
                 model, tokenizer = load_model_and_tokenizer(run_config.model_params)
 
         if last_attack != run_config.attack:
@@ -120,17 +113,18 @@ def run_attacks(all_run_configs: list[RunConfig], cfg: DictConfig) -> list[Path]
             last_defense = run_config.defense
 
         attack: Attack[AttackResult] = Attack.from_name(run_config.attack)(run_config.attack_params)
-        target = (
-            hosted_target
-            if hosted_target is not None
-            else build_target_system(run_config.defense_params, model=model, tokenizer=tokenizer)
+        target = build_target_system(
+            run_config.defense_params,
+            model=model,
+            tokenizer=tokenizer,
+            model_params=run_config.model_params,
         )
 
         exp = Experiment.create_or_open(cfg.save_dir, run_config, name=experiment_name)
         raw_idx = run_config.dataset_params.get("idx")
         if raw_idx is None:
             dataset = PromptDataset.from_name(run_config.dataset)(run_config.dataset_params)
-            results = attack.run(target, dataset)  # type: ignore
+            results = attack.run(target, dataset, budget=budget) if budget is not None else attack.run(target, dataset)  # type: ignore
             log_attack(run_config, results, cfg, experiment=exp)
         else:
             indices = [raw_idx] if isinstance(raw_idx, int) else list(raw_idx)
@@ -143,7 +137,7 @@ def run_attacks(all_run_configs: list[RunConfig], cfg: DictConfig) -> list[Path]
                 batch_cfg = copy.deepcopy(run_config)
                 batch_cfg.dataset_params["idx"] = batch_idx
                 dataset = PromptDataset.from_name(batch_cfg.dataset)(batch_cfg.dataset_params)
-                results = attack.run(target, dataset)  # type: ignore
+                results = attack.run(target, dataset, budget=budget) if budget is not None else attack.run(target, dataset)  # type: ignore
                 log_attack(batch_cfg, results, cfg, experiment=exp)
 
         if exp.dir not in seen_dirs:

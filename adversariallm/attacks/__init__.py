@@ -1,1 +1,1 @@
-from .attack import Attack, AttackResult, GenerationConfig, SingleAttackRunResult, AttackStepResult
+from .attack import Attack, AttackRequirements, AttackResult, GenerationConfig, SingleAttackRunResult, AttackStepResult

@@ -6,17 +6,17 @@ from omegaconf import DictConfig, OmegaConf
 from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
 from ..metadata import load_attacks
-from .base import TargetSystem, UndefendedTarget
+from .base import HostedTarget, LocalTarget, TargetSystem, UndefendedTarget
 from .polyguard import PolyGuardDefense
 
 
 _DEFENSE_REGISTRY: dict[str, type[TargetSystem]] = {
-    UndefendedTarget.NAME: UndefendedTarget,
+    LocalTarget.NAME: LocalTarget,
     PolyGuardDefense.NAME: PolyGuardDefense,
 }
 
 DEFENSE_COMPATIBLE_ATTACKS = frozenset(
-    name for name, meta in load_attacks().items() if meta.get("defenses_supported", False)
+    name for name, meta in load_attacks().items() if meta["access"] == "black_box"
 )
 
 
@@ -29,25 +29,39 @@ def _as_dict(cfg: DictConfig | dict[str, Any]) -> dict[str, Any]:
 def build_target_system(
     defense_cfg: DictConfig | dict[str, Any] | None,
     *,
-    model: PreTrainedModel,
-    tokenizer: PreTrainedTokenizerBase,
+    model: PreTrainedModel | None = None,
+    tokenizer: PreTrainedTokenizerBase | None = None,
+    model_params: DictConfig | dict[str, Any] | None = None,
+    inner: TargetSystem | None = None,
     default_generate_kwargs: dict[str, Any] | None = None,
 ) -> TargetSystem:
-    if defense_cfg is None:
-        defense_cfg = {"name": "none"}
-    cfg = _as_dict(defense_cfg)
-    defense_name = cfg.get("name", "none")
-    if defense_name is None:
-        defense_name = "none"
-    cfg = {**cfg, "name": defense_name}
+    cfg = _as_dict(defense_cfg) if defense_cfg is not None else {"name": "none"}
+    defense_name = cfg.get("name") or "none"
+
+    if inner is None:
+        mparams = _as_dict(model_params) if model_params is not None else {}
+        backend = mparams.get("backend", "local")
+        if backend in ("openrouter", "litellm"):
+            inner = HostedTarget(mparams)
+        else:
+            inner = LocalTarget.from_config(
+                mparams,
+                model=model,
+                tokenizer=tokenizer,
+                default_generate_kwargs=default_generate_kwargs,
+            )
+
+    if defense_name == "none":
+        return inner
 
     defense_cls = _DEFENSE_REGISTRY.get(defense_name)
     if defense_cls is None:
         raise ValueError(f"Unknown defense: {defense_name}")
     return defense_cls.from_config(
-        cfg,
-        model=model,
-        tokenizer=tokenizer,
+        {**cfg, "name": defense_name},
+        model=inner.model,
+        tokenizer=inner.tokenizer,
+        inner=inner,
         default_generate_kwargs=default_generate_kwargs,
     )
 

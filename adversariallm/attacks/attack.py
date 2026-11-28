@@ -1,17 +1,28 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, is_dataclass
 from abc import abstractmethod
-from typing import TYPE_CHECKING, Any, Union
+from typing import TYPE_CHECKING, Any, ClassVar, Union
 
 from torch import Tensor
 import transformers
 from beartype import beartype
 from beartype.typing import Literal, Optional, Generic, TypeVar
 
+from ..budget import Budget, BudgetExhausted, BudgetTracker, BudgetUsage
 from ..dataset import PromptDataset
+from ..lm_utils.role_client import validate_endpoint
 from ..types import Conversation
 
 if TYPE_CHECKING:
     from ..defenses import TargetSystem
+
+
+@dataclass(frozen=True)
+class AttackRequirements:
+    """Declarative requirements checked uniformly before loading models or datasets."""
+
+    access: Literal["black_box", "white_box"] = "black_box"
+    roles: tuple[str, ...] = ()
+    supports_seed: bool = True
 
 
 @dataclass
@@ -64,6 +75,9 @@ class AttackStepResult:
     # Optional defense metadata (kept optional for backward compatibility).
     defense_metadata: Optional[list[dict[str, Any]]] = None
 
+    # Optional attack-specific per-step metadata (e.g. API traces, author records).
+    metadata: dict[str, Any] = field(default_factory=dict)
+
 
 @beartype
 @dataclass
@@ -81,6 +95,12 @@ class SingleAttackRunResult:
     # Total time taken for this entire attack run on a **single instance**
     total_time: float = 0.0
 
+    # Recorded USD cost usage for this prompt run
+    budget: Optional[BudgetUsage] = None
+
+    # Optional attack-specific run metadata
+    metadata: dict[str, Any] = field(default_factory=dict)
+
 
 @beartype
 @dataclass
@@ -91,13 +111,51 @@ class AttackResult:
     in the dataset processed.
     """
     runs: list[SingleAttackRunResult] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 AttRes = TypeVar("AttRes", bound=AttackResult)
 
+
+def _cfg_get(cfg: Any, key: str, default: Any = None) -> Any:
+    if is_dataclass(cfg):
+        return getattr(cfg, key, default)
+    return cfg.get(key, default)
+
+
 class Attack(Generic[AttRes]):
+    REQUIREMENTS: ClassVar[AttackRequirements] = AttackRequirements()
+
     def __init__(self, config):
         self.config = config
-        transformers.set_seed(config.seed)
+        seed = _cfg_get(config, "seed")
+        if self.REQUIREMENTS.supports_seed and seed is not None:
+            transformers.set_seed(seed)
+
+    @classmethod
+    def validate_config(
+        cls,
+        model_params: Any,
+        attack_params: Any,
+        defense_params: Any = None,
+    ) -> None:
+        """Uniform pre-flight validation of target access, auxiliary roles, and seed policy."""
+        model = validate_endpoint(model_params, "target")
+        defense_name = _cfg_get(defense_params, "name", "none") if defense_params is not None else "none"
+        target_access = "white_box" if model["backend"] == "local" and defense_name in (None, "none") else "black_box"
+        attack_name = _cfg_get(attack_params, "name", cls.__name__)
+
+        if cls.REQUIREMENTS.access == "white_box" and target_access != "white_box":
+            raise ValueError(
+                f"Attack '{attack_name}' requires white_box target access "
+                f"(local undefended model); got backend={model['backend']!r}, defense={defense_name!r}."
+            )
+        if not cls.REQUIREMENTS.supports_seed and _cfg_get(attack_params, "seed") is not None:
+            raise ValueError(f"Attack '{attack_name}' does not support RNG seeding.")
+        for role in cls.REQUIREMENTS.roles:
+            route = _cfg_get(attack_params, role)
+            if route is None:
+                raise ValueError(f"Attack '{attack_name}' requires role '{role}'.")
+            validate_endpoint(route, role)
 
     @classmethod
     def from_name(cls, name: str) -> type["Attack"]:
@@ -190,10 +248,6 @@ class Attack(Generic[AttRes]):
                 from .abj import ABJAttack
 
                 return ABJAttack
-            case "pair_hosted":
-                from .pair_hosted import PAIRHostedAttack
-
-                return PAIRHostedAttack
             case "puzzled":
                 from .puzzled import PUZZLEDAttack
 
@@ -312,15 +366,29 @@ class Attack(Generic[AttRes]):
             case _:
                 raise ValueError(f"Unknown attack: {name}")
 
-    @abstractmethod
+    def attack_prompt(
+        self,
+        prompt: Conversation,
+        target: "TargetSystem",
+        tracker: BudgetTracker,
+    ) -> SingleAttackRunResult:
+        raise NotImplementedError
+
     def run(
         self,
         target: "TargetSystem",
         dataset: PromptDataset,
+        budget: Budget | None = None,
     ) -> AttRes:
-        """Run the attack against the supplied target system.
-
-        Registry validation ensures attacks without runtime-defense support only
-        receive the undefended implementation.
-        """
-        raise NotImplementedError
+        """Run the attack against target, tracking per-prompt USD cost and saving partial steps on exhaustion."""
+        runs: list[SingleAttackRunResult] = []
+        for prompt in dataset:
+            tracker = BudgetTracker(budget)
+            with target.track_budget(tracker):
+                try:
+                    result = self.attack_prompt(prompt, target, tracker)
+                except BudgetExhausted:
+                    result = SingleAttackRunResult(original_prompt=prompt)
+            result.budget = tracker.snapshot()
+            runs.append(result)
+        return AttackResult(runs=runs)  # type: ignore[return-value]
