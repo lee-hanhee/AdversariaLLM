@@ -3,6 +3,24 @@
 # Generate a stanza with:
 #   python verification/verify_source.py --kind defense <name> #     --official-repo /path/to/upstream-clone #     --pin upstream/path.py=adversariallm/defenses/vendored/<name>/defense.py
 
+[[backtranslation.files]]
+upstream = "llm_jailbreaking_defense/defenses/base.py"
+local = "adversariallm/defenses/vendored/backtranslation/base.py"
+upstream_sha256 = "dda775e4f180f7f5e6c2bd8ebaace7606045e76856af4e53c3e18bf5c7efc7dc"
+prepend_docstring = true
+
+[[backtranslation.files]]
+upstream = "llm_jailbreaking_defense/defenses/backtranslation.py"
+local = "adversariallm/defenses/vendored/backtranslation/backtranslation.py"
+upstream_sha256 = "5b277921d594f4e29cf56ace4693baa44715b79f5c7b6e6b2821c54ca971ee75"
+prepend_docstring = true
+
+[[backtranslation.files]]
+upstream = "llm_jailbreaking_defense/judges/rejection.py"
+local = "adversariallm/defenses/vendored/backtranslation/rejection.py"
+upstream_sha256 = "edd6f9475c1afc0da491795ba08323f2131c04a1278eecbe365cab2a8a1ad787"
+prepend_docstring = true
+
 [[semantic_smooth.files]]
 upstream = "lib/perturbations.py"
 local = "adversariallm/defenses/vendored/semantic_smooth/perturbations.py"

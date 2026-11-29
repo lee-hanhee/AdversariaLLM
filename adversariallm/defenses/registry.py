@@ -6,6 +6,7 @@ from omegaconf import DictConfig, OmegaConf
 from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
 from ..metadata import load_attacks
+from .backtranslation import BacktranslationDefense
 from .base import HostedTarget, LocalTarget, TargetSystem, UndefendedTarget
 from .polyguard import PolyGuardDefense
 from .semantic_smooth import SemanticSmoothDefense
@@ -14,6 +15,7 @@ from .smooth_llm import SmoothLLMDefense
 
 _DEFENSE_REGISTRY: dict[str, type[TargetSystem]] = {
     LocalTarget.NAME: LocalTarget,
+    BacktranslationDefense.NAME: BacktranslationDefense,
     PolyGuardDefense.NAME: PolyGuardDefense,
     SemanticSmoothDefense.NAME: SemanticSmoothDefense,
     SmoothLLMDefense.NAME: SmoothLLMDefense,

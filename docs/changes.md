@@ -157,6 +157,11 @@ Concise record of provenance and intentional transport, configuration, or algori
 
 ## Defenses
 
+### backtranslation
+- Vendored `llm_jailbreaking_defense/defenses/base.py`, `defenses/backtranslation.py`, and `judges/rejection.py` verbatim from the authors' companion library `YihanWang617/llm-jailbreaking-defense` (`6de4023d`, MIT; linked from `YihanWang617/LLM-Jailbreaking-Defense-Backtranslation`).
+- Preserves the exact backtranslation inference prompt, `Request: [[...]]` parsing, `check_rejection` keyword/exclusion rules, likelihood threshold filter (`threshold=-2.0`, 150-token cap), and `return_new_response_anyway` option.
+- Routes initial/re-queried target generations through `self.inner.generate(...)` and optional separate backtranslator models through `RoleClient` (`role="backtranslator"`) with `BudgetTracker` propagation; evaluates per-token average log-likelihood via `self.inner.loss(...)` on local targets and fails fast when `threshold > -inf` is requested on hosted targets without local logits (set `threshold: null` for hosted/black-box targets).
+
 ### none
 - Native `AdversariaLLM` undefended `LocalTarget` / `HostedTarget` passthrough baseline.
 

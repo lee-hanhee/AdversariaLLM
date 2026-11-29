@@ -1,3 +1,14 @@
+
+
+backtranslation:
+  name: backtranslation
+  threshold: -2.0
+  new_response_length: null
+  return_new_response_anyway: false
+  infer_model: null
+  likelihood_max_tokens: 150
+  verbose: false
+
 none:
   name: none
 

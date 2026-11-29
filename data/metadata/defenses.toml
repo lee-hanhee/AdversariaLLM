@@ -3,6 +3,16 @@
 # category (none|input_filter|prompt_rewriting|guard_model|decoding|activation|training),
 # reproduction_status (required); paper, revision (required for author/third_party) (optional).
 
+[backtranslation]
+name = "Backtranslation"
+repo = "https://github.com/YihanWang617/llm-jailbreaking-defense"
+paper = "https://arxiv.org/abs/2402.16459"
+license = "MIT"
+source = "author"
+revision = "6de4023dc21d9a9f87ac33424252c04e136c660f"
+category = "prompt_rewriting"
+reproduction_status = "smoke_tested"
+
 [none]
 name = "Undefended"
 repo = "https://github.com/LLM-QC/AdversariaLLM"
