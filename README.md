@@ -249,7 +249,7 @@ outputs/
             └── prompt_0001.json
 ```
 
-Component metadata (licenses, repositories, papers, and upstream pins) lives in [`data/metadata/`](data/metadata/) (`attacks.toml`, `defenses.toml`, `judges.toml`, `datasets.toml`). See [`docs/porting.md`](docs/porting.md) for the attack porting and verification workflow.
+Component metadata (licenses, repositories, papers, and upstream pins) lives in [`data/metadata/`](data/metadata/) (`attacks.toml`, `defenses.toml`, `judges.toml`, `datasets.toml`). See [`docs/attacks.md`](docs/attacks.md), [`docs/defenses.md`](docs/defenses.md), and [`docs/changes.md`](docs/changes.md) for the method integration, verification, and deviation-tracking workflows.
 
 ### Visualization & Evaluation (WIP)
 Generate plots and analysis with `visualize_results.ipynb` in `evaluations/`

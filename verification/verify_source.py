@@ -1,7 +1,7 @@
-"""Verify pinned upstream sources against local author implementations.
+"""Verify pinned upstream sources against local vendored attack and defense implementations.
 
-Reads repo URL and pinned revision from data/metadata/attacks.toml and
-upstream-to-local file mappings from verification/pins.toml.
+Reads repo URL and pinned revision from data/metadata/{attacks,defenses}.toml and
+upstream-to-local file mappings from verification/{pins,defense_pins}.toml.
 """
 
 from __future__ import annotations
@@ -22,6 +22,10 @@ from urllib.request import urlretrieve
 BASE = Path(__file__).resolve().parent
 ROOT = BASE.parent
 ALLOWED_PIN_KEYS = {"upstream", "local", "upstream_sha256", "prepend_docstring", "stop_before", "notebook_cells"}
+KIND_PATHS: dict[str, tuple[str, str]] = {
+    "attack": ("data/metadata/attacks.toml", "verification/pins.toml"),
+    "defense": ("data/metadata/defenses.toml", "verification/defense_pins.toml"),
+}
 
 
 def require(condition: bool, message: str) -> None:
@@ -35,9 +39,16 @@ def load_toml(path: Path) -> dict:
         return tomllib.load(fh)
 
 
-def load_attacks_and_pins(root: Path | None = None) -> tuple[dict, dict]:
+def load_catalog_and_pins(kind: str = "attack", root: Path | None = None) -> tuple[dict, dict]:
+    if kind not in KIND_PATHS:
+        raise ValueError(f"Unsupported verification kind {kind!r}; expected one of {tuple(KIND_PATHS)}.")
     r = root or ROOT
-    return load_toml(r / "data/metadata/attacks.toml"), load_toml(r / "verification/pins.toml")
+    meta_rel, pins_rel = KIND_PATHS[kind]
+    return load_toml(r / meta_rel), load_toml(r / pins_rel)
+
+
+def load_attacks_and_pins(root: Path | None = None) -> tuple[dict, dict]:
+    return load_catalog_and_pins("attack", root=root)
 
 
 def download_source(repo: str, revision: str, upstream_path: str, destination: Path) -> bytes:
@@ -82,8 +93,8 @@ def extract_expected(original: bytes, pin: dict) -> tuple[bytes, bytes]:
     return comparison, expected
 
 
-def verify_attack(
-    attack: str,
+def verify_method(
+    name: str,
     meta: dict,
     files: list[dict],
     *,
@@ -91,11 +102,11 @@ def verify_attack(
     show_diff: bool = False,
     root: Path | None = None,
 ) -> list[str]:
-    """Verify all pinned files for a single attack; return unified diffs if show_diff=True."""
+    """Verify all pinned files for a single attack or defense; return unified diffs if show_diff=True."""
     r = root or ROOT
     repo = meta["repo"]
     revision = meta["revision"]
-    require(bool(files), f"No pinned files declared for {attack}")
+    require(bool(files), f"No pinned files declared for {name}")
 
     seen_local: set[str] = set()
     seen_pairs: set[tuple[str, str]] = set()
@@ -106,7 +117,7 @@ def verify_attack(
         fetched_cache: dict[str, bytes] = {}
         for pin in files:
             extra_keys = set(pin) - ALLOWED_PIN_KEYS
-            require(not extra_keys, f"Unsupported pin fields for {attack}: {sorted(extra_keys)}")
+            require(not extra_keys, f"Unsupported pin fields for {name}: {sorted(extra_keys)}")
             upstream = pin["upstream"]
             local_path = pin["local"]
             require(local_path not in seen_local, f"Duplicate local path: {local_path}")
@@ -154,7 +165,10 @@ def verify_attack(
     return diffs
 
 
-def print_pin_snippet(attack: str, meta: dict, mappings: list[str], official_repo: Path) -> str:
+verify_attack = verify_method
+
+
+def print_pin_snippet(name: str, meta: dict, mappings: list[str], official_repo: Path) -> str:
     """Compute SHA-256s from an official clone and format a pins.toml stanza."""
     revision = meta["revision"]
     lines = []
@@ -164,7 +178,7 @@ def print_pin_snippet(attack: str, meta: dict, mappings: list[str], official_rep
         data = subprocess.check_output(["git", "-C", str(official_repo), "show", f"{revision}:{upstream}"])
         sha = hashlib.sha256(data).hexdigest()
         lines.extend([
-            f"[[{attack}.files]]",
+            f"[[{name}.files]]",
             f"upstream = {json.dumps(upstream)}",
             f"local = {json.dumps(local_path)}",
             f"upstream_sha256 = {json.dumps(sha)}",
@@ -174,48 +188,71 @@ def print_pin_snippet(attack: str, meta: dict, mappings: list[str], official_rep
     return "\n".join(lines)
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None, *, root: Path | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("attack", nargs="?", help="Attack key from data/metadata/attacks.toml; omit to check all pins")
+    parser.add_argument("method", nargs="?", help="Method key from metadata TOML; omit to check all pins")
+    parser.add_argument(
+        "--kind",
+        choices=tuple(KIND_PATHS),
+        default=None,
+        help="Catalog kind to verify (defaults to 'attack' when a method is given, or both when omitted)",
+    )
     parser.add_argument("--official-repo", type=Path, help="Local upstream git clone for offline verification")
     parser.add_argument("--show-diff", action="store_true", help="Print unified diff between upstream and local files")
     parser.add_argument(
         "--pin",
         action="append",
         metavar="UPSTREAM=LOCAL",
-        help="Generate pins.toml stanza for an attack using --official-repo (repeatable)",
+        help="Generate pins stanza for a method using --official-repo (repeatable)",
     )
     args = parser.parse_args(argv)
 
-    if (args.official_repo or args.pin) and not args.attack:
-        parser.error("--official-repo and --pin require selecting an attack")
-
-    attacks, pins = load_attacks_and_pins()
+    if (args.official_repo or args.pin) and not args.method:
+        parser.error("--official-repo and --pin require selecting a method")
 
     if args.pin:
         if not args.official_repo:
             parser.error("--pin requires --official-repo")
-        if args.attack not in attacks:
-            parser.error(f"Add [{args.attack}] with repo and revision to data/metadata/attacks.toml first.")
-        print(print_pin_snippet(args.attack, attacks[args.attack], args.pin, args.official_repo))
+        kind = args.kind or "attack"
+        catalog, _ = load_catalog_and_pins(kind, root=root)
+        meta_rel = KIND_PATHS[kind][0]
+        if args.method not in catalog:
+            parser.error(f"Add [{args.method}] with repo and revision to {meta_rel} first.")
+        print(print_pin_snippet(args.method, catalog[args.method], args.pin, args.official_repo))
         return
 
-    targets = [args.attack] if args.attack else sorted(pins)
-    if not targets:
-        parser.error("No pinned attacks found in verification/pins.toml")
+    if args.method:
+        kinds = [args.kind or "attack"]
+    else:
+        kinds = [args.kind] if args.kind else list(KIND_PATHS)
+
+    tasks: list[tuple[str, str, dict, dict]] = []
+    for kind in kinds:
+        catalog, pins = load_catalog_and_pins(kind, root=root)
+        names = [args.method] if args.method else sorted(pins)
+        for name in names:
+            tasks.append((kind, name, catalog, pins))
+
+    if not tasks:
+        if args.kind:
+            print(f"No pinned {args.kind}s found in {KIND_PATHS[args.kind][1]}.")
+            return
+        parser.error("No pinned methods found.")
 
     try:
-        for attack in targets:
-            require(attack in attacks, f"Attack missing from data/metadata/attacks.toml: {attack}")
-            require(attack in pins, f"Attack missing from verification/pins.toml: {attack}")
-            diffs = verify_attack(
-                attack,
-                attacks[attack],
-                pins[attack].get("files", []),
+        for kind, name, catalog, pins in tasks:
+            meta_rel, pins_rel = KIND_PATHS[kind]
+            require(name in catalog, f"{kind.title()} missing from {meta_rel}: {name}")
+            require(name in pins, f"{kind.title()} missing from {pins_rel}: {name}")
+            diffs = verify_method(
+                name,
+                catalog[name],
+                pins[name].get("files", []),
                 official_repo=args.official_repo,
                 show_diff=args.show_diff,
+                root=root,
             )
-            print(f"{attack}: pinned source and extraction checks passed.")
+            print(f"{name}: pinned source and extraction checks passed.")
             if args.show_diff:
                 for diff in diffs:
                     if diff:

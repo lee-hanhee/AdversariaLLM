@@ -12,7 +12,7 @@ Engineering rules and architecture contracts for working in `AdversariaLLM`.
 - **No defensive fallbacks**: Do not add `try/except ImportError` fallbacks, silent fallback routes, dual-schema legacy readers, or `hasattr` guards for attributes guaranteed by our own interfaces.
 - **Validate once at boundaries, fail fast**: Check configs and endpoints up front (`Attack.validate_config`, `validate_endpoint`) with clear `ValueError` messages; do not repeat checks deep inside inner loops.
 - **No unnecessary bloat**: Keep modules flat, short, and focused on core business logic. Prefer plain dataclasses and functions over deep class hierarchies or thin pass-through wrappers.
-- **Keep upstream vendored code intact**: Do not silently edit vendored algorithm files. If an upstream algorithm cannot be bridged verbatim, write a clean native port and document every deviation explicitly in `data/metadata/attacks.toml` (`reproduction_notes`).
+- **Keep upstream vendored code intact**: Do not silently edit vendored algorithm files. Document every deviation explicitly in [docs/changes.md](docs/changes.md).
 
 ## 3. Unified Architecture Contracts
 
@@ -46,11 +46,12 @@ Engineering rules and architecture contracts for working in `AdversariaLLM`.
    - Always write JSON atomically (`atomic_write_json` via temp file + `os.replace`). Never overwrite or delete original outputs without archiving to `history/` first.
    - Keep `slurm_status.py` log phrases intact (`"Attack logged to ..."`, `"Skipping ... because it already exists"`).
 
-## 4. Adding Methods (Test-Enforced Gates)
+## 4. Adding Methods (Repo-First Factory & Linter Gates)
 
-- **Adding an attack** (native or vendored): follow [docs/porting.md](docs/porting.md). Vendored upstream files live under `adversariallm/attacks/vendored/<attack>/` and are pinned in `verification/pins.toml`.
-- **Adding a defense**: follow [docs/adding_defenses.md](docs/adding_defenses.md).
-- Every method MUST have an entry in `data/metadata/{attacks,defenses,judges,datasets}.toml` with `name`, `repo`, `license`, `reproduction_status`, and (for attacks) `requires` matching `AttackRequirements.requires`.
+- **Factory Trigger**: When the user provides an upstream repository URL and paper to add a new attack or defense, execute the linear 6-step SOP in [docs/attacks.md](docs/attacks.md) or [docs/defenses.md](docs/defenses.md) end-to-end (`adversariallm new` → vendor & pin → implement & register → update [docs/changes.md](docs/changes.md) → verify) and pass `verification/verify_source.py`, `python -m adversariallm lint <name> --smoke`, and offline `pytest` before finishing.
+- **Attacks**: follow [docs/attacks.md](docs/attacks.md). Vendored upstream files live under `adversariallm/attacks/vendored/<attack>/` and are pinned in `verification/pins.toml`.
+- **Defenses**: follow [docs/defenses.md](docs/defenses.md). Vendored upstream files live under `adversariallm/defenses/vendored/<defense>/` and are pinned in `verification/defense_pins.toml`.
+- Every method MUST have an entry in `data/metadata/{attacks,defenses,judges,datasets}.toml` (with `name`, `repo`, `license`, `reproduction_status`, and `requires` / `category` parity) and a `### <id>` entry in [docs/changes.md](docs/changes.md).
 
 ## 5. Testing Discipline
 

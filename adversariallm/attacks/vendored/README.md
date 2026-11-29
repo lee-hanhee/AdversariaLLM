@@ -7,4 +7,4 @@ Each subdirectory holds upstream source preserved verbatim (after an optional at
 
 Executable adapters live in `adversariallm/attacks/<attack>.py`; the unified runtime bridge lives in `adversariallm/attacks/utils/runtime_bridge.py`.
 
-Run `python verification/verify_source.py` to check all pinned files, or see [docs/porting.md](../../../docs/porting.md).
+Run `python verification/verify_source.py` to check all pinned files, or see [docs/attacks.md](../../../docs/attacks.md).

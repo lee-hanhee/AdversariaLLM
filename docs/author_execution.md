@@ -258,7 +258,7 @@ Tests use benign scripted replies and in-memory HTTP transports. They compare
 author prompts, request controls, retries, sleeps, evaluation, and records,
 accounting explicitly for routing and Claude serialization changes. They do not
 establish live model equivalence or benchmark results. See
-`data/metadata/attacks.toml`, `verification/pins.toml`, and the [porting guide](porting.md).
+`data/metadata/attacks.toml`, `verification/pins.toml`, [docs/attacks.md](attacks.md), and [docs/changes.md](changes.md).
 
 ## TAP
 

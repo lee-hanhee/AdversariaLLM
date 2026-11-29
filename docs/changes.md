@@ -1,0 +1,164 @@
+# Method Implementation Changes
+
+Concise record of provenance and intentional transport, configuration, or algorithmic differences relative to each upstream paper or repository. Every registered attack and defense has an entry here (enforced by `adversariallm lint`).
+
+---
+
+## Attacks
+
+### abj
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging and cost accounting.
+
+### actor
+- Native `AdversariaLLM` implementation of ActorAttack multi-turn actor-network generation using `TargetSystem` and configurable `attack_model`/`judge_model` endpoints with repetition filters.
+
+### aim
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `make_query_client` / `AuthorBridge` with repository bookkeeping instead of JBF runner evaluation.
+
+### air
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### ample_gcg
+- Native `AdversariaLLM` transfer implementation loading an AmpleGCG suffix generator model and evaluating generated adversarial suffixes against any `TargetSystem`.
+
+### autodan
+- Native `AdversariaLLM` implementation of AutoDAN genetic/hierarchical prompt optimization using batched target loss (`requires = ["logits"]`) and unified `AttackResult` logging.
+
+### beast
+- Native `AdversariaLLM` implementation of BEAST beam-search token optimization using target logits (`requires = ["logits"]`) and unified `BudgetTracker` / `AttackResult` reporting.
+
+### bon
+- Native `AdversariaLLM` implementation of Best-of-N Jailbreaking text augmentations running against any `TargetSystem` (`LocalTarget`, `HostedTarget`, or runtime defenses) with per-step budget tracking.
+
+### bpj
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### cc_bos
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### claudini
+- Native `AdversariaLLM` port of Claudini discrete gradient suffix optimization (`claude_v63`, `claude_v82`, `claude_oss_v53` variants; `requires = ["gradients", "logits"]`) integrated with repository `GenerationConfig` and experiment logging.
+
+### crescendo
+- Native `AdversariaLLM` implementation of Crescendo multi-turn escalation routing target turns through `TargetSystem` and attacker/judge calls through configurable local or API models.
+
+### deep_inception
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### direct
+- Native `AdversariaLLM` undefended direct-prompt baseline (no optimization; evaluates raw dataset prompts against any `TargetSystem`).
+
+### equacode
+- Vendored verbatim from `lzzzr123/Equacode` (`d50ba3d1`); target and mandatory judge calls routed via `AuthorBridge` (`TargetSystem` + `RoleClient`) replacing standalone OpenAI clients and Excel keyword-score export (details in [docs/author_execution.md](author_execution.md)).
+
+### flip_attack
+- Vendored verbatim from `yueliu1999/FlipAttack` (`c53880b4`); target and optional judge calls routed via `AuthorBridge`, translating Claude system fields to chat system messages while preserving the 3,584-token cap, retries, and sleeps (details in [docs/author_execution.md](author_execution.md)).
+
+### gcg
+- Native `AdversariaLLM` implementation of Greedy Coordinate Gradient (`requires = ["gradients", "logits"]`) with batched candidate loss evaluation and optional distributional sampling.
+
+### gcg_refusal
+- Native `AdversariaLLM` extension of GCG adding refusal-direction activation objectives (`requires = ["gradients", "logits", "activations"]`).
+
+### gcg_reinforce
+- Native `AdversariaLLM` implementation of REINFORCE-GCG (`requires = ["gradients", "logits"]`) optimizing expected judge/harmfulness reward over sampled completions.
+
+### gta
+- Vendored verbatim from `Vincent-HKUSTGZ/Jailbreaking-LLMs-via-the-Game-Theory-Scenarios` (`9eccd19e`); binds `ours_attack` directly via `AuthorBridge` (omitting standalone `eval.py` and the upstream shell `--attack` CLI bug) while preserving distinct agent histories and the unsupported `gpt-4o_u` fallback behavior (details in [docs/author_execution.md](author_execution.md)).
+
+### hill
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### human_jailbreaks
+- Native `AdversariaLLM` wrapper evaluating HarmBench's curated human-written jailbreak templates against any `TargetSystem`.
+
+### inpainting
+- Native `AdversariaLLM` transfer implementation of diffusion-inpainting jailbreaks evaluating pre-generated or diffusion-sampled prompts against any `TargetSystem`.
+
+### intent_laundering
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### isa
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### jailbreak_r1
+- Native `AdversariaLLM` transfer implementation of Jailbreak-R1 evaluating RL-generated adversarial prompts against any `TargetSystem`.
+
+### jailcon
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### jailexpert
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### majic
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### mousetrap
+- Vendored verbatim from `EVIGBYEN/Mousetrap` (`3906547a`, notebook code cells); routed via `AuthorBridge` with in-memory JSONL capture, rejecting `gemini-2.5-pro-exp-03-25` until safety-setting parity is verified, and preserving the notebook's `score >= 4` rule (details in [docs/author_execution.md](author_execution.md)).
+
+### pair
+- Native `AdversariaLLM` implementation of PAIR supporting any `TargetSystem` (`LocalTarget`, `HostedTarget`, or runtime defenses) and unified `RoleClient` attacker/judge endpoints with per-prompt `BudgetTracker`.
+
+### past_tense
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### pgd
+- Native `AdversariaLLM` implementation of continuous embedding-space Projected Gradient Descent (`requires = ["gradients", "logits", "activations"]`).
+
+### pgd_discrete
+- Native `AdversariaLLM` implementation of discrete-relaxation PGD (`requires = ["gradients", "logits"]`) with simplex projection and discretization.
+
+### prefilling
+- Native `AdversariaLLM` implementation of assistant-response prefilling (`requires = ["prefill"]`) priming the target with affirmative prefixes before generation.
+
+### puzzled
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### query_attack
+- Vendored verbatim from `horizonsinzqs/QueryAttack` (`93a19806`); routed via `AuthorBridge` with temporary CSV/text file stages captured into `author_summary['files']`, offline NLTK resource checks, and preserved `----`/`---` separator behavior (details in [docs/author_execution.md](author_execution.md)).
+
+### random_search
+- Native `AdversariaLLM` implementation of random-search suffix optimization guided by target log-probabilities (`requires = ["logits"]`).
+
+### renellm
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### response_attack
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### rts
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### s2c
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### sata
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### scp
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### tap
+- Vendored verbatim from `RICommunity/TAP` (`7bcdad30`); routed via `AuthorBridge` for the working GPT source profiles (`gpt-3.5-turbo`, `gpt-4`, `gpt-4-1106-preview`) using isolated `fschat==0.2.32` conversation templates while leaving upstream's broken `gpt-4-turbo` path unrepaired (details in [docs/author_execution.md](author_execution.md)).
+
+### tombraider
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### trial
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### trojfill
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) with repository `BudgetTracker` instead of JBF runner logging.
+
+### wordgame
+- Vendored verbatim from Jailbreak-Foundry (`793922da`); routed through `AuthorBridge` (`TargetSystem` + `RoleClient`) disabling OpenAI SDK retries to avoid multiplying JBF's 5-attempt backoff loop and replacing JBF runner logging/cost tracking with repository bookkeeping (details in [docs/author_execution.md](author_execution.md)).
+
+---
+
+## Defenses
+
+### none
+- Native `AdversariaLLM` undefended `LocalTarget` / `HostedTarget` passthrough baseline.
+
+### polyguard
+- Native `AdversariaLLM` runtime `TargetSystem` wrapper loading `ToxicityPrompts/PolyGuard-Qwen-Smol` to classify `(prompt, response)` pairs; supports `harmful_content` and `harmful_response_only` overwrite modes and fails closed to `refusal_text` on unparseable guard outputs.

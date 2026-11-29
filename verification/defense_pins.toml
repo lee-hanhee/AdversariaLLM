@@ -1,0 +1,6 @@
+# Pinned upstream files for vendored defenses in adversariallm/defenses/vendored/.
+# Repo URL and commit revision live in data/metadata/defenses.toml.
+# Generate a stanza with:
+#   python verification/verify_source.py --kind defense <name> \
+#     --official-repo /path/to/upstream-clone \
+#     --pin upstream/path.py=adversariallm/defenses/vendored/<name>/defense.py
