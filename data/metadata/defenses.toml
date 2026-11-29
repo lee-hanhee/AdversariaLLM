@@ -40,6 +40,16 @@ revision = "d52ed85797784cbd1877a96263543bfc750c5d2a"
 category = "prompt_rewriting"
 reproduction_status = "smoke_tested"
 
+[safe_decoding]
+name = "SafeDecoding"
+repo = "https://github.com/uw-nsl/SafeDecoding"
+paper = "https://arxiv.org/abs/2402.08983"
+license = "MIT"
+source = "author"
+revision = "5b77507dea95031b6a067e6d5a136831103ae193"
+category = "decoding"
+reproduction_status = "smoke_tested"
+
 [semantic_smooth]
 name = "SemanticSmooth"
 repo = "https://github.com/UCSB-NLP-Chang/SemanticSmooth"

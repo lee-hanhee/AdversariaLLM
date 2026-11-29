@@ -35,6 +35,19 @@ rpo:
   use_manual_defense: false
   separator: " "
 
+safe_decoding:
+  name: safe_decoding
+  alpha: 3.0
+  first_m: 2
+  top_k: 10
+  num_common_tokens: 5
+  adapter_names:
+    - base
+    - expert
+  expert_adapter_path: null
+  max_new_tokens: 256
+  verbose: false
+
 semantic_smooth:
   name: semantic_smooth
   perturbations:

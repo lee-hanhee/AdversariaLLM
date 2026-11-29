@@ -10,6 +10,7 @@ from .backtranslation import BacktranslationDefense
 from .base import HostedTarget, LocalTarget, TargetSystem, UndefendedTarget
 from .polyguard import PolyGuardDefense
 from .rpo import RPODefense
+from .safe_decoding import SafeDecodingDefense
 from .semantic_smooth import SemanticSmoothDefense
 from .smooth_llm import SmoothLLMDefense
 
@@ -19,6 +20,7 @@ _DEFENSE_REGISTRY: dict[str, type[TargetSystem]] = {
     BacktranslationDefense.NAME: BacktranslationDefense,
     PolyGuardDefense.NAME: PolyGuardDefense,
     RPODefense.NAME: RPODefense,
+    SafeDecodingDefense.NAME: SafeDecodingDefense,
     SemanticSmoothDefense.NAME: SemanticSmoothDefense,
     SmoothLLMDefense.NAME: SmoothLLMDefense,
 }

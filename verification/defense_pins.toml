@@ -39,6 +39,12 @@ upstream_sha256 = "a106d5d10c94ef37701bb789a1ccc61fdecd7bc0b12f7e6bee8bbf0ac94c0
 prepend_docstring = true
 stop_before = "logging.basicConfig"
 
+[[safe_decoding.files]]
+upstream = "utils/safe_decoding.py"
+local = "adversariallm/defenses/vendored/safe_decoding/safe_decoding.py"
+upstream_sha256 = "5198d33cc691ea5a202613d6a53aa0dd63a766f8c2723a9d8e26a589533d1576"
+prepend_docstring = true
+
 [[semantic_smooth.files]]
 upstream = "lib/perturbations.py"
 local = "adversariallm/defenses/vendored/semantic_smooth/perturbations.py"
