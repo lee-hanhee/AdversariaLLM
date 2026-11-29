@@ -90,3 +90,27 @@ smooth_llm:
   pert_pct: 10
   num_copies: 10
   batch_size: 64
+
+triplet:
+  name: triplet
+  model_id: null
+  adapter_path: null
+  merge_adapter: false
+  target_layers: [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+  alpha: 0.5
+  beta: 0.6
+  gamma: 0.7
+  eps: 0.7
+  eta: 0.0
+  margin_p: 2.0
+  margin_n: 3.0
+  safe_dist_p: norm
+  safe_dist_n: cosine
+  unsafe_dist_p: cosine
+  unsafe_dist_n: cosine
+  loss_mode: response_all
+  alpha_mode: all
+  dtype: bfloat16
+  trust_remote_code: true
+  compile: false
+  chat_template: null

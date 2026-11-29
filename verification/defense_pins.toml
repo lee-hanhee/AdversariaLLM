@@ -195,3 +195,8 @@ local = "adversariallm/defenses/vendored/smooth_llm/defenses.py"
 upstream_sha256 = "e324777a2fac9f35ee1746a50b72d8428046643a4caa50a8755e4cb4b52402f9"
 prepend_docstring = true
 
+[[triplet.files]]
+upstream = "code/methods/triplet/trainer.py"
+local = "adversariallm/defenses/vendored/triplet/trainer.py"
+upstream_sha256 = "b1e3aafa4693f279e8a0270d754d38e4e4114552b3c5bc2c351769e841a403f0"
+prepend_docstring = true

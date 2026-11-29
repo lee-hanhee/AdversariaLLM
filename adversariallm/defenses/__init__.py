@@ -7,6 +7,7 @@ from .rpo import RPOConfig, RPODefense
 from .safe_decoding import SafeDecodingConfig, SafeDecodingDefense
 from .semantic_smooth import SemanticSmoothConfig, SemanticSmoothDefense
 from .smooth_llm import SmoothLLMConfig, SmoothLLMDefense
+from .triplet import TripletConfig, TripletDefense, compute_triplet_loss
 
 __all__ = [
     "BacktranslationConfig",
@@ -27,10 +28,13 @@ __all__ = [
     "SmoothLLMConfig",
     "SmoothLLMDefense",
     "TargetSystem",
+    "TripletConfig",
+    "TripletDefense",
     "UndefendedTarget",
     "DEFENSE_COMPATIBLE_ATTACKS",
     "build_target_system",
     "compute_circuit_breaker_loss",
+    "compute_triplet_loss",
     "parse_polyguard_output",
     "validate_defense_compatibility",
 ]

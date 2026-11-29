@@ -79,3 +79,13 @@ source = "author"
 revision = "1855c8791d4ffbcd902abcdd1b5ef69fda1a96e0"
 category = "prompt_rewriting"
 reproduction_status = "smoke_tested"
+
+[triplet]
+name = "Triplet (CRL)"
+repo = "https://github.com/samuelsimko/crl-llm-defense"
+paper = "https://aclanthology.org/2025.emnlp-main.1430/"
+license = "MIT"
+source = "author"
+revision = "3bc2d99655d95153f1bb3999188cb617c078abf3"
+category = "training"
+reproduction_status = "smoke_tested"

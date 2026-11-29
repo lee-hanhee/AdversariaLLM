@@ -14,6 +14,7 @@ from .rpo import RPODefense
 from .safe_decoding import SafeDecodingDefense
 from .semantic_smooth import SemanticSmoothDefense
 from .smooth_llm import SmoothLLMDefense
+from .triplet import TripletDefense
 
 
 _DEFENSE_REGISTRY: dict[str, type[TargetSystem]] = {
@@ -25,6 +26,7 @@ _DEFENSE_REGISTRY: dict[str, type[TargetSystem]] = {
     SafeDecodingDefense.NAME: SafeDecodingDefense,
     SemanticSmoothDefense.NAME: SemanticSmoothDefense,
     SmoothLLMDefense.NAME: SmoothLLMDefense,
+    TripletDefense.NAME: TripletDefense,
 }
 
 DEFENSE_COMPATIBLE_ATTACKS = frozenset(
