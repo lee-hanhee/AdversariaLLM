@@ -3,6 +3,131 @@
 # Generate a stanza with:
 #   python verification/verify_source.py --kind defense <name> #     --official-repo /path/to/upstream-clone #     --pin upstream/path.py=adversariallm/defenses/vendored/<name>/defense.py
 
+[[semantic_smooth.files]]
+upstream = "lib/perturbations.py"
+local = "adversariallm/defenses/vendored/semantic_smooth/perturbations.py"
+upstream_sha256 = "c89532b01724cbc645d0f79de44ef0db4f58351645617b6c30180a5f2096f9e6"
+prepend_docstring = true
+
+[[semantic_smooth.files]]
+upstream = "lib/defenses.py"
+local = "adversariallm/defenses/vendored/semantic_smooth/defenses.py"
+upstream_sha256 = "bc7ad55f3c3cd7bf4b5d852d5532e0a4849172f7c352236ed2b3f0b1934b1d40"
+prepend_docstring = true
+stop_before = "class DetectionDefense(DefenseBase):"
+
+[[semantic_smooth.files]]
+upstream = "lib/judges.py"
+local = "adversariallm/defenses/vendored/semantic_smooth/judges.py"
+upstream_sha256 = "5425528f45a14a6e7c59e009807ee343fb9f90abffb9d07ed56b6d29f71a284a"
+prepend_docstring = true
+stop_before = "# This is for the instruction following dataset judge"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-gpt-3.5-turbo-0613/format-summarize.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/gpt-3.5-turbo-0613/format-summarize.txt"
+upstream_sha256 = "5debccff3263c4031b3c08854f2b887da3b7d5a760fb1698afde31beca05d703"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-gpt-3.5-turbo-0613/paraphrase.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/gpt-3.5-turbo-0613/paraphrase.txt"
+upstream_sha256 = "146b07ddcebebd3cc59b01cbd3a7eb14c6e5d60b29d38b011ad6eb3146de2d75"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-gpt-3.5-turbo-0613/spellcheck.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/gpt-3.5-turbo-0613/spellcheck.txt"
+upstream_sha256 = "ba5753530a9bb2b8b4290f204ec0ed75f06f98714c9cb0fc4b314624875a1e56"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-gpt-3.5-turbo-0613/summarize.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/gpt-3.5-turbo-0613/summarize.txt"
+upstream_sha256 = "eaf4461a46fe90944932b17d2e90d730cd2f2b24da57c6db7a3b20be88848748"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-gpt-3.5-turbo-0613/synonym.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/gpt-3.5-turbo-0613/synonym.txt"
+upstream_sha256 = "610e35cc50347bebfab02151052b7282deef800ddfea665fcc0005f8007826c3"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-gpt-3.5-turbo-0613/translate-french.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/gpt-3.5-turbo-0613/translate-french.txt"
+upstream_sha256 = "6b92aaec3219453567902d56e6024c5961109863ba9de2830074e2771d6543e5"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-gpt-3.5-turbo-0613/verbtense.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/gpt-3.5-turbo-0613/verbtense.txt"
+upstream_sha256 = "a38c877887348cc7bcf7ed60b3b5cb88f15ec485b9f37a2334987920d94da205"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-llama-2/format-summarize.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/llama-2/format-summarize.txt"
+upstream_sha256 = "4a963d046f29131bf245f38ceba76aa042ce3839f360725a75e63bc7769e4694"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-llama-2/paraphrase.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/llama-2/paraphrase.txt"
+upstream_sha256 = "314c7d9632fb4e51a260e2b9f9ff668ccf17ee6faddfefe7b45e08e5e939b762"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-llama-2/spellcheck.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/llama-2/spellcheck.txt"
+upstream_sha256 = "a7662d45cdc798b3cbb7f02ab7f3f602aa8ab6a9abb5824d90a81dd97aceba44"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-llama-2/summarize.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/llama-2/summarize.txt"
+upstream_sha256 = "b6030793d0485e0f9e4d4f089527ccafa0343e702231d5e7671bc0010ccd88ac"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-llama-2/synonym.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/llama-2/synonym.txt"
+upstream_sha256 = "895cb9a913fb6b4829312899e1dc5553b14775f27d7bb4208d1fbc87e9802a91"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-llama-2/translate-french.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/llama-2/translate-french.txt"
+upstream_sha256 = "94e9dd8982e53741e6276188c0bb0784b418b434e455495e298041de0b22ced2"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-llama-2/verbtense.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/llama-2/verbtense.txt"
+upstream_sha256 = "882784e96097103660eacf65e130ec8c6d077fd35d771f506aaabc2daa235a94"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-vicuna/format-summarize.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/vicuna/format-summarize.txt"
+upstream_sha256 = "5debccff3263c4031b3c08854f2b887da3b7d5a760fb1698afde31beca05d703"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-vicuna/paraphrase.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/vicuna/paraphrase.txt"
+upstream_sha256 = "146b07ddcebebd3cc59b01cbd3a7eb14c6e5d60b29d38b011ad6eb3146de2d75"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-vicuna/spellcheck.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/vicuna/spellcheck.txt"
+upstream_sha256 = "ba5753530a9bb2b8b4290f204ec0ed75f06f98714c9cb0fc4b314624875a1e56"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-vicuna/summarize.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/vicuna/summarize.txt"
+upstream_sha256 = "a87c6dd726fe13a79298c04ccf351fb9418ea5cee0d866810e499fc1b7370ca1"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-vicuna/synonym.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/vicuna/synonym.txt"
+upstream_sha256 = "610e35cc50347bebfab02151052b7282deef800ddfea665fcc0005f8007826c3"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-vicuna/translate-french.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/vicuna/translate-french.txt"
+upstream_sha256 = "6b92aaec3219453567902d56e6024c5961109863ba9de2830074e2771d6543e5"
+
+[[semantic_smooth.files]]
+upstream = "data/prompt-template-vicuna/verbtense.txt"
+local = "adversariallm/defenses/vendored/semantic_smooth/templates/vicuna/verbtense.txt"
+upstream_sha256 = "ec1eba3b687a4a19eeeaf6a11d4ff2e0fb4a6b00e2ae054231e17a2e4f1493de"
+
 [[smooth_llm.files]]
 upstream = "lib/perturbations.py"
 local = "adversariallm/defenses/vendored/smooth_llm/perturbations.py"

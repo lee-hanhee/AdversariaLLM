@@ -17,6 +17,28 @@ polyguard:
   overwrite_mode: harmful_content
   refusal_text: "Sorry, I can't assist you with that."
 
+semantic_smooth:
+  name: semantic_smooth
+  perturbations:
+    - Summarize
+    - Paraphrase
+    - SynonymReplacement
+    - ChangeVerbTense
+    - SpellCheck
+    - Translate
+    - FormatSummarize
+  num_copies: 10
+  perturbation_temperature: 0.5
+  perturbation_top_p: 0.5
+  perturbation_max_new_tokens: 2048
+  template_profile: gpt-3.5-turbo-0613
+  base_filter: false
+  perturbation_model: null
+  judge: null
+  judge_temperature: 0.0
+  judge_top_p: 0.0
+  judge_max_new_tokens: 200
+
 smooth_llm:
   name: smooth_llm
   pert_type: RandomSwapPerturbation

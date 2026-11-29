@@ -20,6 +20,16 @@ source = "native"
 category = "guard_model"
 reproduction_status = "smoke_tested"
 
+[semantic_smooth]
+name = "SemanticSmooth"
+repo = "https://github.com/UCSB-NLP-Chang/SemanticSmooth"
+paper = "https://arxiv.org/abs/2402.16192"
+license = "MIT"
+source = "author"
+revision = "de23d1eca5db6c2e9d65871a3db1ce30892b9fb4"
+category = "prompt_rewriting"
+reproduction_status = "smoke_tested"
+
 [smooth_llm]
 name = "SmoothLLM"
 repo = "https://github.com/arobey1/smooth-llm"
