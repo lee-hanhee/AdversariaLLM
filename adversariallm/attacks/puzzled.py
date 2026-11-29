@@ -1,6 +1,7 @@
 """Hosted binding for Jailbreak Foundry's PUZZLED implementation."""
 
 from dataclasses import dataclass, field
+import importlib.util
 import logging
 import random
 import time
@@ -67,11 +68,12 @@ class PUZZLEDAttack(Attack):
         })['PuzzledGen']
 
         nlp = None
-        try:
+        if importlib.util.find_spec('spacy') is not None:
             import spacy
-            nlp = spacy.load('en_core_web_sm')
-        except (ImportError, OSError):
-            nlp = None
+            try:
+                nlp = spacy.load('en_core_web_sm')
+            except OSError:
+                nlp = None
 
         records = []
         clue_cache = {}

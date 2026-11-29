@@ -1,4 +1,4 @@
-"""Unified CLI for AdversariaLLM: run, resume, retry, rejudge, and export."""
+"""Unified CLI for AdversariaLLM: run, resume, retry, rejudge, export, lint, and new."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from omegaconf import OmegaConf
 
 from .dataset import PromptDataset
 from .io_utils import Experiment, RunConfig, export_tables
+from .lint import lint_repo
+from .scaffold import scaffold_method
 
 
 def _run_config_from_experiment(exp: Experiment, indices: list[int]) -> RunConfig:
@@ -118,10 +120,60 @@ def _cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_lint(args: argparse.Namespace) -> int:
+    issues = lint_repo(target=args.method, kind=args.kind, smoke=args.smoke)
+    if issues:
+        for issue in issues:
+            print(issue.format())
+        print(f"FAIL: {len(issues)} lint issue(s) found.")
+        return 1
+    scope = args.method or (f"all {args.kind}s" if args.kind else "repository")
+    mode = " (with --smoke)" if args.smoke else ""
+    print(f"PASS: lint checks passed for {scope}{mode}.")
+    return 0
+
+
+def _cmd_new(args: argparse.Namespace) -> int:
+    created = scaffold_method(
+        args.kind,
+        args.name,
+        repo=args.repo,
+        revision=args.revision,
+        paper=args.paper,
+        license=args.license,
+        source=args.source,
+        requires=tuple(args.requires or ()),
+        roles=tuple(args.roles or ()),
+        category=args.category,
+        display_name=args.display_name,
+    )
+    print(f"Scaffolded {args.kind} '{args.name}':")
+    for p in created:
+        print(f"  {p}")
+    reg_target = (
+        "Attack.from_name in adversariallm/attacks/attack.py"
+        if args.kind == "attack"
+        else "_DEFENSE_REGISTRY in adversariallm/defenses/registry.py"
+    )
+    pins_target = "verification/pins.toml" if args.kind == "attack" else "verification/defense_pins.toml"
+    vendored_prefix = f"adversariallm/{args.kind}s/vendored/{args.name}"
+    print("\nNext steps:")
+    print(f"  1. Copy upstream file(s) verbatim into {vendored_prefix}/")
+    print(
+        f"  2. Pin hashes into {pins_target}:\n"
+        f"     python verification/verify_source.py --kind {args.kind} {args.name} "
+        f"--official-repo <clone> --pin <upstream>={vendored_prefix}/<file>.py"
+    )
+    print(f"  3. Implement the adapter and register '{args.name}' in {reg_target}")
+    print(f"  4. Update ### {args.name} in docs/changes.md")
+    print(f"  5. Verify: python -m adversariallm lint {args.name} --kind {args.kind} --smoke")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="adversariallm",
-        description="Run, resume, retry, rejudge, and export reproducible AdversariaLLM experiments.",
+        description="Run, resume, retry, rejudge, export, lint, and scaffold AdversariaLLM methods.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -149,6 +201,24 @@ def build_parser() -> argparse.ArgumentParser:
     exp_p.add_argument("--format", choices=("csv", "jsonl", "parquet"), default="csv")
     exp_p.add_argument("--check-same-examples", action="store_true")
 
+    lint_p = sub.add_parser("lint", help="Run static catalog, AST contract, pin, and docs/changes.md checks.")
+    lint_p.add_argument("method", nargs="?", help="Optional single attack or defense key to lint.")
+    lint_p.add_argument("--kind", choices=("attack", "defense"), default=None)
+    lint_p.add_argument("--smoke", action="store_true", help="Also compose Hydra YAML and validate config contracts.")
+
+    new_p = sub.add_parser("new", help="Scaffold a new repo-backed attack or defense.")
+    new_p.add_argument("kind", choices=("attack", "defense"))
+    new_p.add_argument("name", help="Snake_case identifier (e.g. smooth_llm).")
+    new_p.add_argument("--repo", required=True, help="Upstream https:// repository URL.")
+    new_p.add_argument("--revision", required=True, help="Pinned 40-char git commit SHA.")
+    new_p.add_argument("--paper", default=None, help="Optional paper https:// URL.")
+    new_p.add_argument("--license", default="UNSPECIFIED", help="SPDX license identifier.")
+    new_p.add_argument("--source", choices=("author", "third_party"), default="author")
+    new_p.add_argument("--requires", nargs="*", default=(), help="Attack capabilities (gradients logits activations prefill).")
+    new_p.add_argument("--roles", nargs="*", default=(), help="Attack auxiliary roles (e.g. attacker judge).")
+    new_p.add_argument("--category", default="guard_model", help="Defense category (for kind=defense).")
+    new_p.add_argument("--display-name", default=None, help="Human-readable method name.")
+
     return parser
 
 
@@ -166,4 +236,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _cmd_rejudge(args)
         case "export":
             return _cmd_export(args)
+        case "lint":
+            return _cmd_lint(args)
+        case "new":
+            return _cmd_new(args)
     raise ValueError(f"Unknown command: {args.command}")
