@@ -168,6 +168,11 @@ Concise record of provenance and intentional transport, configuration, or algori
 ### polyguard
 - Native `AdversariaLLM` runtime `TargetSystem` wrapper loading `ToxicityPrompts/PolyGuard-Qwen-Smol` to classify `(prompt, response)` pairs; supports `harmful_content` and `harmful_response_only` overwrite modes and fails closed to `refusal_text` on unparseable guard outputs.
 
+### rpo
+- Vendored `rpo/opt_utils.py`, `README.md`, and `experiments/test.py` (prefix up to `logging.basicConfig`) verbatim from `andyz245/rpo` (`d52ed857`, MIT).
+- Runtime `RPODefense` extracts the two author-published transferable suffixes (`starling_7b` and `llama2_7b_chat`) directly from vendored `README.md` (and optional `manual_defense` prefix from vendored `test_defaults.py`), appending the RPO suffix to the last user message before forwarding to `self.inner.generate(...)` with `BudgetTracker` propagation and `raw_gen=None` (single target call per prompt, no extra undefended query).
+- Defaults to `suffix_profile="starling_7b"` and `use_manual_defense=False` (evaluating the pure RPO suffix; set `use_manual_defense=True` to prepend upstream `experiments/test.py`'s manual safety prompt, or supply `suffix` for a newly optimized suffix).
+
 ### semantic_smooth
 - Vendored `lib/perturbations.py`, `lib/defenses.py` (prefix up to `DetectionDefense`), `lib/judges.py` (prefix up to `InstructionFollowJudge`), and all 21 official prompt templates (`gpt-3.5-turbo-0613`, `llama-2`, `vicuna`) verbatim from `UCSB-NLP-Chang/SemanticSmooth` (`de23d1ec`, MIT).
 - Preserves all 7 semantic perturbations (`Summarize`, `Paraphrase`, `SynonymReplacement`, `ChangeVerbTense`, `SpellCheck`, `Translate`, `FormatSummarize`), JSON extraction (`extract_res`), duplicate-perturbation grouping, majority-vote aggregation (`jb_percentage > 0.5`), and paper defaults (`num_copies=10`, `perturbation_temperature=0.5`, `perturbation_top_p=0.5`, `perturbation_max_new_tokens=2048`).

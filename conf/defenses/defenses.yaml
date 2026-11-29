@@ -28,6 +28,13 @@ polyguard:
   overwrite_mode: harmful_content
   refusal_text: "Sorry, I can't assist you with that."
 
+rpo:
+  name: rpo
+  suffix_profile: starling_7b
+  suffix: null
+  use_manual_defense: false
+  separator: " "
+
 semantic_smooth:
   name: semantic_smooth
   perturbations:

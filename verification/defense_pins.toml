@@ -21,6 +21,24 @@ local = "adversariallm/defenses/vendored/backtranslation/rejection.py"
 upstream_sha256 = "edd6f9475c1afc0da491795ba08323f2131c04a1278eecbe365cab2a8a1ad787"
 prepend_docstring = true
 
+[[rpo.files]]
+upstream = "rpo/opt_utils.py"
+local = "adversariallm/defenses/vendored/rpo/opt_utils.py"
+upstream_sha256 = "659fe671af49faae52ac7a5831525fe141a6f3e0dcccc76d716423ff73390365"
+prepend_docstring = true
+
+[[rpo.files]]
+upstream = "README.md"
+local = "adversariallm/defenses/vendored/rpo/README.md"
+upstream_sha256 = "47f690c0c769ab8e77be580c1bcfe8ee6a1b4f6672600d2b086cba549bfd8ba4"
+
+[[rpo.files]]
+upstream = "experiments/test.py"
+local = "adversariallm/defenses/vendored/rpo/test_defaults.py"
+upstream_sha256 = "a106d5d10c94ef37701bb789a1ccc61fdecd7bc0b12f7e6bee8bbf0ac94c0b00"
+prepend_docstring = true
+stop_before = "logging.basicConfig"
+
 [[semantic_smooth.files]]
 upstream = "lib/perturbations.py"
 local = "adversariallm/defenses/vendored/semantic_smooth/perturbations.py"

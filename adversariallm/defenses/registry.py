@@ -9,6 +9,7 @@ from ..metadata import load_attacks
 from .backtranslation import BacktranslationDefense
 from .base import HostedTarget, LocalTarget, TargetSystem, UndefendedTarget
 from .polyguard import PolyGuardDefense
+from .rpo import RPODefense
 from .semantic_smooth import SemanticSmoothDefense
 from .smooth_llm import SmoothLLMDefense
 
@@ -17,6 +18,7 @@ _DEFENSE_REGISTRY: dict[str, type[TargetSystem]] = {
     LocalTarget.NAME: LocalTarget,
     BacktranslationDefense.NAME: BacktranslationDefense,
     PolyGuardDefense.NAME: PolyGuardDefense,
+    RPODefense.NAME: RPODefense,
     SemanticSmoothDefense.NAME: SemanticSmoothDefense,
     SmoothLLMDefense.NAME: SmoothLLMDefense,
 }

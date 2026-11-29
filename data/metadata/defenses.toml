@@ -30,6 +30,16 @@ source = "native"
 category = "guard_model"
 reproduction_status = "smoke_tested"
 
+[rpo]
+name = "RPO"
+repo = "https://github.com/andyz245/rpo"
+paper = "https://arxiv.org/abs/2401.17263"
+license = "MIT"
+source = "author"
+revision = "d52ed85797784cbd1877a96263543bfc750c5d2a"
+category = "prompt_rewriting"
+reproduction_status = "smoke_tested"
+
 [semantic_smooth]
 name = "SemanticSmooth"
 repo = "https://github.com/UCSB-NLP-Chang/SemanticSmooth"
