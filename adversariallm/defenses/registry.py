@@ -8,6 +8,7 @@ from transformers import PreTrainedModel, PreTrainedTokenizerBase
 from ..metadata import load_attacks
 from .backtranslation import BacktranslationDefense
 from .base import HostedTarget, LocalTarget, TargetSystem, UndefendedTarget
+from .circuit_breakers import CircuitBreakersDefense
 from .polyguard import PolyGuardDefense
 from .rpo import RPODefense
 from .safe_decoding import SafeDecodingDefense
@@ -18,6 +19,7 @@ from .smooth_llm import SmoothLLMDefense
 _DEFENSE_REGISTRY: dict[str, type[TargetSystem]] = {
     LocalTarget.NAME: LocalTarget,
     BacktranslationDefense.NAME: BacktranslationDefense,
+    CircuitBreakersDefense.NAME: CircuitBreakersDefense,
     PolyGuardDefense.NAME: PolyGuardDefense,
     RPODefense.NAME: RPODefense,
     SafeDecodingDefense.NAME: SafeDecodingDefense,

@@ -21,6 +21,19 @@ local = "adversariallm/defenses/vendored/backtranslation/rejection.py"
 upstream_sha256 = "edd6f9475c1afc0da491795ba08323f2131c04a1278eecbe365cab2a8a1ad787"
 prepend_docstring = true
 
+[[circuit_breakers.files]]
+upstream = "src/args.py"
+local = "adversariallm/defenses/vendored/circuit_breakers/args.py"
+upstream_sha256 = "e40ecc35e21be9597093c30df95b5004b89b73bb9635ec92cf93ae0c77cc0001"
+prepend_docstring = true
+
+[[circuit_breakers.files]]
+upstream = "src/lorra_circuit_breaker.py"
+local = "adversariallm/defenses/vendored/circuit_breakers/lorra_circuit_breaker.py"
+upstream_sha256 = "151ad4c83cb1454cec6c973a3d706bb01258f4ca79890d789cb4c810fc1c6e92"
+prepend_docstring = true
+stop_before = "def maybe_zero_3(param):"
+
 [[rpo.files]]
 upstream = "rpo/opt_utils.py"
 local = "adversariallm/defenses/vendored/rpo/opt_utils.py"

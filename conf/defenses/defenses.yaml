@@ -9,6 +9,20 @@ backtranslation:
   likelihood_max_tokens: 150
   verbose: false
 
+circuit_breakers:
+  name: circuit_breakers
+  model_id: null
+  adapter_path: null
+  merge_adapter: false
+  target_layers:
+    - 10
+    - 20
+  lorra_alpha: 10.0
+  dtype: bfloat16
+  trust_remote_code: true
+  compile: false
+  chat_template: null
+
 none:
   name: none
 

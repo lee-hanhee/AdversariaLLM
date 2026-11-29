@@ -162,6 +162,11 @@ Concise record of provenance and intentional transport, configuration, or algori
 - Preserves the exact backtranslation inference prompt, `Request: [[...]]` parsing, `check_rejection` keyword/exclusion rules, likelihood threshold filter (`threshold=-2.0`, 150-token cap), and `return_new_response_anyway` option.
 - Routes initial/re-queried target generations through `self.inner.generate(...)` and optional separate backtranslator models through `RoleClient` (`role="backtranslator"`) with `BudgetTracker` propagation; evaluates per-token average log-likelihood via `self.inner.loss(...)` on local targets and fails fast when `threshold > -inf` is requested on hosted targets without local logits (set `threshold: null` for hosted/black-box targets).
 
+### circuit_breakers
+- Vendored `src/args.py` and `src/lorra_circuit_breaker.py` (prefix up to `maybe_zero_3`, containing the exact Representation Rerouting `compute_loss` objective) verbatim from `GraySwanAI/circuit-breakers` (`a1ba1a5d`, MIT).
+- Exposes `compute_circuit_breaker_loss(...)` delegating directly to verbatim upstream `compute_loss` (stubbing `deepspeed`/`peft` only at module-load time so the RR loss runs cleanly without DeepSpeed installed).
+- Runtime `CircuitBreakersDefense` wraps local HuggingFace targets (failing fast on hosted/API targets) in three modes: loading an official merged RR checkpoint via `model_id` (e.g., `GraySwanAI/Llama-3-8B-Instruct-RR`), attaching a trained LoRRA PEFT adapter via `adapter_path` (with optional `merge_adapter`), or wrapping a preloaded RR model directly, with full `BudgetTracker` propagation.
+
 ### none
 - Native `AdversariaLLM` undefended `LocalTarget` / `HostedTarget` passthrough baseline.
 

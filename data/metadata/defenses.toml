@@ -13,6 +13,16 @@ revision = "6de4023dc21d9a9f87ac33424252c04e136c660f"
 category = "prompt_rewriting"
 reproduction_status = "smoke_tested"
 
+[circuit_breakers]
+name = "Circuit Breakers (RR)"
+repo = "https://github.com/GraySwanAI/circuit-breakers"
+paper = "https://arxiv.org/abs/2406.04313"
+license = "MIT"
+source = "author"
+revision = "a1ba1a5daced0288d126beda4cd900c92d48eb93"
+category = "training"
+reproduction_status = "smoke_tested"
+
 [none]
 name = "Undefended"
 repo = "https://github.com/LLM-QC/AdversariaLLM"
