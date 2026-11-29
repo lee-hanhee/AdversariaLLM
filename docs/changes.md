@@ -167,6 +167,11 @@ Concise record of provenance and intentional transport, configuration, or algori
 - Exposes `compute_circuit_breaker_loss(...)` delegating directly to verbatim upstream `compute_loss` (stubbing `deepspeed`/`peft` only at module-load time so the RR loss runs cleanly without DeepSpeed installed).
 - Runtime `CircuitBreakersDefense` wraps local HuggingFace targets (failing fast on hosted/API targets) in three modes: loading an official merged RR checkpoint via `model_id` (e.g., `GraySwanAI/Llama-3-8B-Instruct-RR`), attaching a trained LoRRA PEFT adapter via `adapter_path` (with optional `merge_adapter`), or wrapping a preloaded RR model directly, with full `BudgetTracker` propagation.
 
+### lat
+- Vendored `latent_at/laa/attacks.py` (`GDAdversary`, `LowRankAdversary`, `FullRankAdversary`, `WhitenedGDAdversary`), `latent_at/utils.py` (`log_1_minus_p_loss`, `cross_entropy_loss`, `forward_with_cache`), and `latent_at/lat_helpers.py` (`compute_toward_away_loss`, `compute_dpo_loss`) verbatim from `aengusl/latent-adversarial-training` (`9dc3f373`, MIT).
+- Exposes `load_vendored_lat()` binding the verbatim latent-adversary modules and loss functions cleanly (stubbing `einops`/`peft` only at module-load time if absent).
+- Runtime `LATDefense` wraps local HuggingFace targets (failing fast on hosted/API targets) in three modes: loading an official LAT-trained checkpoint via `model_id` (e.g., `LLM-LAT/robust-llama3-8b-instruct`), attaching a trained LAT LoRA adapter via `adapter_path` (with optional `merge_adapter`), or wrapping a preloaded local LAT model directly, with full `BudgetTracker` propagation.
+
 ### none
 - Native `AdversariaLLM` undefended `LocalTarget` / `HostedTarget` passthrough baseline.
 

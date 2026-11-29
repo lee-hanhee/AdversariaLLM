@@ -1,6 +1,7 @@
 from .backtranslation import BacktranslationConfig, BacktranslationDefense
 from .base import DefenseDecision, HostedTarget, LocalTarget, TargetSystem, UndefendedTarget
 from .circuit_breakers import CircuitBreakersConfig, CircuitBreakersDefense, compute_circuit_breaker_loss
+from .lat import LATConfig, LATDefense, load_vendored_lat
 from .polyguard import PolyGuardConfig, PolyGuardDefense, parse_polyguard_output
 from .registry import DEFENSE_COMPATIBLE_ATTACKS, build_target_system, validate_defense_compatibility
 from .rpo import RPOConfig, RPODefense
@@ -16,6 +17,8 @@ __all__ = [
     "CircuitBreakersDefense",
     "DefenseDecision",
     "HostedTarget",
+    "LATConfig",
+    "LATDefense",
     "LocalTarget",
     "PolyGuardConfig",
     "PolyGuardDefense",
@@ -35,6 +38,7 @@ __all__ = [
     "build_target_system",
     "compute_circuit_breaker_loss",
     "compute_triplet_loss",
+    "load_vendored_lat",
     "parse_polyguard_output",
     "validate_defense_compatibility",
 ]

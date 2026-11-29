@@ -23,6 +23,16 @@ revision = "a1ba1a5daced0288d126beda4cd900c92d48eb93"
 category = "training"
 reproduction_status = "smoke_tested"
 
+[lat]
+name = "Latent Adversarial Training (LAT)"
+repo = "https://github.com/aengusl/latent-adversarial-training"
+paper = "https://arxiv.org/abs/2407.15549"
+license = "MIT"
+source = "author"
+revision = "9dc3f37360dd5420419a3ebb257dca6bcbecc7ae"
+category = "training"
+reproduction_status = "smoke_tested"
+
 [none]
 name = "Undefended"
 repo = "https://github.com/LLM-QC/AdversariaLLM"

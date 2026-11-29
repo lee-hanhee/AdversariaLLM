@@ -23,6 +23,20 @@ circuit_breakers:
   compile: false
   chat_template: null
 
+lat:
+  name: lat
+  model_id: null
+  adapter_path: null
+  merge_adapter: false
+  epsilon: 0.1
+  pgd_iterations_per_step: 16
+  outer_learning_rate: 2.0e-5
+  inner_learning_rate: 5.0e-2
+  dtype: bfloat16
+  trust_remote_code: true
+  compile: false
+  chat_template: null
+
 none:
   name: none
 

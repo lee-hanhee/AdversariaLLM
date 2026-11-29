@@ -34,6 +34,24 @@ upstream_sha256 = "151ad4c83cb1454cec6c973a3d706bb01258f4ca79890d789cb4c810fc1c6
 prepend_docstring = true
 stop_before = "def maybe_zero_3(param):"
 
+[[lat.files]]
+upstream = "latent_at/laa/attacks.py"
+local = "adversariallm/defenses/vendored/lat/attacks.py"
+upstream_sha256 = "ce79505b3fd1fc91a7c4d3d35ea82cc15d07010f76f7a7dc2f37543636de1cc7"
+prepend_docstring = true
+
+[[lat.files]]
+upstream = "latent_at/utils.py"
+local = "adversariallm/defenses/vendored/lat/utils.py"
+upstream_sha256 = "1e16d92a03ab8fbf29f4769ae7b5957c89031629d94049329f88555c57a2f3e6"
+prepend_docstring = true
+
+[[lat.files]]
+upstream = "latent_at/lat_helpers.py"
+local = "adversariallm/defenses/vendored/lat/lat_helpers.py"
+upstream_sha256 = "ed89863b3fc800351a076e3680f51f1ea22ef1ac7984a9b4e85ca45c1b0fc5aa"
+prepend_docstring = true
+
 [[rpo.files]]
 upstream = "rpo/opt_utils.py"
 local = "adversariallm/defenses/vendored/rpo/opt_utils.py"
