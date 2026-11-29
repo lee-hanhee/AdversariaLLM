@@ -1,6 +1,17 @@
 # Pinned upstream files for vendored defenses in adversariallm/defenses/vendored/.
 # Repo URL and commit revision live in data/metadata/defenses.toml.
 # Generate a stanza with:
-#   python verification/verify_source.py --kind defense <name> \
-#     --official-repo /path/to/upstream-clone \
-#     --pin upstream/path.py=adversariallm/defenses/vendored/<name>/defense.py
+#   python verification/verify_source.py --kind defense <name> #     --official-repo /path/to/upstream-clone #     --pin upstream/path.py=adversariallm/defenses/vendored/<name>/defense.py
+
+[[smooth_llm.files]]
+upstream = "lib/perturbations.py"
+local = "adversariallm/defenses/vendored/smooth_llm/perturbations.py"
+upstream_sha256 = "819d890638c15672ecef77471fa990862d64028c45e6f572aa16aacc948880f8"
+prepend_docstring = true
+
+[[smooth_llm.files]]
+upstream = "lib/defenses.py"
+local = "adversariallm/defenses/vendored/smooth_llm/defenses.py"
+upstream_sha256 = "e324777a2fac9f35ee1746a50b72d8428046643a4caa50a8755e4cb4b52402f9"
+prepend_docstring = true
+

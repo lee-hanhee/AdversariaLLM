@@ -19,3 +19,13 @@ license = "Apache-2.0"
 source = "native"
 category = "guard_model"
 reproduction_status = "smoke_tested"
+
+[smooth_llm]
+name = "SmoothLLM"
+repo = "https://github.com/arobey1/smooth-llm"
+paper = "https://arxiv.org/abs/2310.03684"
+license = "MIT"
+source = "author"
+revision = "1855c8791d4ffbcd902abcdd1b5ef69fda1a96e0"
+category = "prompt_rewriting"
+reproduction_status = "smoke_tested"

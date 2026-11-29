@@ -162,3 +162,7 @@ Concise record of provenance and intentional transport, configuration, or algori
 
 ### polyguard
 - Native `AdversariaLLM` runtime `TargetSystem` wrapper loading `ToxicityPrompts/PolyGuard-Qwen-Smol` to classify `(prompt, response)` pairs; supports `harmful_content` and `harmful_response_only` overwrite modes and fails closed to `refusal_text` on unparseable guard outputs.
+
+### smooth_llm
+- Vendored `lib/perturbations.py` and `lib/defenses.py` verbatim from `arobey1/smooth-llm` (`1855c879`, MIT); preserves all three character-level perturbations (`RandomSwapPerturbation`, `RandomPatchPerturbation`, `RandomInsertPerturbation`), upstream `Defense.TEST_PREFIXES` refusal heuristic, majority-vote rule (`jb_percentage > 0.5`), and paper defaults (`pert_type=RandomSwapPerturbation`, `pert_pct=10`, `num_copies=10`, `batch_size=64`).
+- Routes perturbed copy generation through `self.inner.generate(...)` (supporting `LocalTarget`, `HostedTarget`, and stacked defenses) with `BudgetTracker` propagation; perturbs only the last user turn in multi-turn conversations, skips empty slices produced by upstream's `range(num_copies // batch_size + 1)` loop when `num_copies % batch_size == 0`, and leaves `raw_gen=None` (no extra unperturbed query).

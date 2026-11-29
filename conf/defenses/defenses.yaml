@@ -16,3 +16,10 @@ polyguard:
   batch_size: null
   overwrite_mode: harmful_content
   refusal_text: "Sorry, I can't assist you with that."
+
+smooth_llm:
+  name: smooth_llm
+  pert_type: RandomSwapPerturbation
+  pert_pct: 10
+  num_copies: 10
+  batch_size: 64
