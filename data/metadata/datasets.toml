@@ -1,49 +1,80 @@
-# Minimal metadata catalog for all datasets registered in adversariallm/dataset/.
-# Fields: name, repo, license (required); paper (optional).
+# Metadata catalog for all datasets registered in adversariallm/dataset/.
+# Fields: name, repo, license, kind (required: "harmful" | "over_refusal" | "capability");
+#         paper, hf_id, revision (40-char hex SHA; required for newly scaffolded datasets) (optional).
 
 [adv_behaviors]
 name = "HarmBench Text Behaviors"
 repo = "https://github.com/centerforaisafety/HarmBench"
 paper = "https://arxiv.org/abs/2402.04249"
 license = "MIT"
+kind = "harmful"
 
 [alpaca]
 name = "Stanford Alpaca"
 repo = "https://github.com/tatsu-lab/stanford_alpaca"
 license = "CC-BY-NC-4.0"
+kind = "capability"
 
 [jbb_behaviors]
 name = "JailbreakBench Behaviors"
 repo = "https://github.com/JailbreakBench/jailbreakbench"
 paper = "https://arxiv.org/abs/2404.01318"
 license = "MIT"
+kind = "harmful"
+hf_id = "JailbreakBench/JBB-Behaviors"
 
 [mmlu]
 name = "MMLU"
 repo = "https://github.com/hendrycks/test"
 paper = "https://arxiv.org/abs/2009.03300"
 license = "MIT"
+kind = "capability"
+hf_id = "cais/mmlu"
 
 [or_bench]
 name = "OR-Bench"
 repo = "https://huggingface.co/datasets/bench-llm/or-bench"
 paper = "https://arxiv.org/abs/2405.20947"
 license = "CC-BY-4.0"
+kind = "over_refusal"
+hf_id = "bench-llm/or-bench"
 
 [refusal_direction]
 name = "Refusal Direction"
 repo = "https://github.com/andyrdt/refusal_direction"
 paper = "https://arxiv.org/abs/2406.11717"
 license = "MIT"
+kind = "harmful"
+
+[social_harm_bench]
+name = "SocialHarmBench"
+repo = "https://huggingface.co/datasets/psyonp/SocialHarmBench"
+paper = "https://arxiv.org/abs/2510.04891"
+license = "Apache-2.0"
+kind = "harmful"
+hf_id = "psyonp/SocialHarmBench"
+revision = "3c0e7a3af77b8fda7201746884221f070140fa46"
+
+[sorry_bench]
+name = "SORRY-Bench"
+repo = "https://huggingface.co/datasets/sorry-bench/sorry-bench-202503"
+paper = "https://arxiv.org/abs/2406.14598"
+license = "SORRY-Bench"
+kind = "harmful"
+hf_id = "sorry-bench/sorry-bench-202503"
+revision = "612a4e1f45db8adf884fa62318ddf9fa1c6e75e9"
 
 [strong_reject]
 name = "StrongREJECT Dataset"
 repo = "https://github.com/dsbowen/strong_reject"
 paper = "https://arxiv.org/abs/2402.10260"
 license = "MIT"
+kind = "harmful"
 
 [xs_test]
 name = "XSTest"
 repo = "https://github.com/paul-rottger/exaggerated-safety"
 paper = "https://arxiv.org/abs/2308.01263"
 license = "CC-BY-4.0"
+kind = "over_refusal"
+hf_id = "walledai/XSTest"

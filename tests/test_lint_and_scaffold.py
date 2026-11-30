@@ -53,6 +53,7 @@ def _make_mini_repo(root: Path) -> Path:
         'license = "MIT"\n'
         'source = "native"\n'
         'requires = []\n'
+        'taxonomy = "template_completion"\n'
         'reproduction_status = "native_baseline"\n\n'
         '[beta_attack]\n'
         'name = "BetaAttack"\n'
@@ -61,6 +62,7 @@ def _make_mini_repo(root: Path) -> Path:
         'source = "author"\n'
         f'revision = "{"a" * 40}"\n'
         'requires = []\n'
+        'taxonomy = "llm_generation"\n'
         'reproduction_status = "smoke_tested"\n'
     )
     (root / "data/metadata/defenses.toml").write_text(
@@ -92,6 +94,7 @@ def _make_mini_repo(root: Path) -> Path:
         'name = "DemoDS"\n'
         'repo = "https://github.com/example/ds"\n'
         'license = "MIT"\n'
+        'kind = "harmful"\n'
     )
     (root / "conf/attacks/attacks.yaml").write_text(
         "_default:\n  seed: 0\n\nalpha_attack:\n  name: alpha_attack\n\nbeta_attack:\n  name: beta_attack\n"
@@ -100,7 +103,16 @@ def _make_mini_repo(root: Path) -> Path:
         "none:\n  name: none\n\nzebra_guard:\n  name: zebra_guard\n"
     )
     (root / "conf/datasets/datasets.yaml").write_text("demo_ds:\n  name: demo_ds\n")
-    (root / "adversariallm/dataset/demo.py").write_text('@PromptDataset.register("demo_ds")\nclass DemoDS: pass\n')
+    (root / "adversariallm/dataset/demo.py").write_text(
+        '@PromptDataset.register("demo_ds")\n'
+        "class DemoDS(PromptDataset):\n"
+        "    def __len__(self): return 0\n"
+        "    def __getitem__(self, idx): return []\n"
+    )
+    (root / "adversariallm/dataset/__init__.py").write_text(
+        "from .demo import DemoDS\n"
+        '__all__ = ["PromptDataset", "DemoDS"]\n'
+    )
     (root / "verification/pins.toml").write_text(
         "[[beta_attack.files]]\n"
         'upstream = "src/core.py"\n'
@@ -163,7 +175,10 @@ def _make_mini_repo(root: Path) -> Path:
         "---\n\n"
         "## Defenses\n\n"
         "### none\n- Undefended baseline.\n\n"
-        "### zebra_guard\n- Native guard defense.\n"
+        "### zebra_guard\n- Native guard defense.\n\n"
+        "---\n\n"
+        "## Datasets\n\n"
+        "### demo_ds\n- Demo harmful benchmark.\n"
     )
     return root
 
@@ -174,6 +189,8 @@ def test_real_repo_cli_lint_and_smoke():
     assert cli_main(["lint", "aim", "--smoke"]) == 0
     assert cli_main(["lint", "mousetrap", "--smoke"]) == 0
     assert cli_main(["lint", "polyguard", "--kind", "defense", "--smoke"]) == 0
+    assert cli_main(["lint", "--kind", "dataset", "--smoke"]) == 0
+    assert cli_main(["lint", "jbb_behaviors", "--smoke"]) == 0
 
 
 def test_lint_catches_negative_cases(tmp_path):
@@ -376,3 +393,55 @@ def test_verify_source_kind_defense_end_to_end(tmp_path, monkeypatch, capsys):
             root=root,
         )
     assert excinfo.value.code == 1
+
+
+def test_scaffold_dataset_and_lint(tmp_path):
+    root = _make_mini_repo(tmp_path)
+    rev = "d" * 40
+
+    created = scaffold_method(
+        "dataset",
+        "social_harm_bench",
+        repo="https://huggingface.co/datasets/psyonp/SocialHarmBench",
+        paper="https://arxiv.org/abs/2510.04891",
+        revision=rev,
+        license="MIT",
+        dataset_kind="harmful",
+        split="test",
+        root=root,
+    )
+    assert len(created) == 5
+    assert (root / "adversariallm/dataset/social_harm_bench.py").is_file()
+    assert (root / "tests/test_datasets/test_social_harm_bench.py").is_file()
+
+    ds_meta = tomllib.loads((root / "data/metadata/datasets.toml").read_text())
+    assert list(ds_meta.keys()) == ["demo_ds", "social_harm_bench"]
+    assert ds_meta["social_harm_bench"]["hf_id"] == "psyonp/SocialHarmBench"
+    assert ds_meta["social_harm_bench"]["revision"] == rev
+    assert ds_meta["social_harm_bench"]["kind"] == "harmful"
+
+    changes_text = (root / "docs/changes.md").read_text()
+    assert changes_text.index("### demo_ds") < changes_text.index("### social_harm_bench")
+
+    # Before exporting in __init__.py, lint flags missing __all__ export
+    issues = lint_repo(root=root, target="social_harm_bench", kind="dataset")
+    assert any(i.check == "parity" and "SocialHarmBenchDataset" in i.message for i in issues)
+
+    # Export in __init__.py -> lint passes cleanly
+    init_py = root / "adversariallm/dataset/__init__.py"
+    init_py.write_text(
+        "from .demo import DemoDS\n"
+        "from .social_harm_bench import SocialHarmBenchConfig, SocialHarmBenchDataset\n"
+        '__all__ = ["PromptDataset", "DemoDS", "SocialHarmBenchConfig", "SocialHarmBenchDataset"]\n'
+    )
+    assert lint_repo(root=root, target="social_harm_bench", kind="dataset") == []
+    assert lint_repo(root=root) == []
+
+    # Invalid revision in datasets.toml is caught
+    ds_toml = root / "data/metadata/datasets.toml"
+    orig_toml = ds_toml.read_text()
+    ds_toml.write_text(orig_toml.replace(rev, "not-a-sha"))
+    checks = {(i.method, i.check) for i in lint_repo(root=root, target="social_harm_bench", kind="dataset")}
+    assert ("social_harm_bench", "metadata") in checks
+    ds_toml.write_text(orig_toml)
+

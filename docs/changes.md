@@ -200,3 +200,42 @@ Concise record of provenance and intentional transport, configuration, or algori
 - Vendored `code/methods/triplet/trainer.py` verbatim from `samuelsimko/crl-llm-defense` (`3bc2d996`, MIT), preserving the exact EMNLP 2025 Contrastive Representation Learning triplet loss (`_compute_loss`, `_get_org_model_repr`, `_calc_loss`) and paper defaults (`alpha=0.5`, `beta=0.6`, `gamma=0.7`, `eps=0.7`, `eta=0.0`, `margin_p=2.0`, `margin_n=3.0`, layers `20..30`, `loss_mode=response_all`).
 - Exposes `compute_triplet_loss(...)` delegating directly to verbatim upstream `_compute_loss` (stubbing `wandb`/`trl` only at load time so offline training loss runs cleanly without W&B or TRL installed).
 - Runtime `TripletDefense` wraps local HuggingFace targets (failing fast on hosted/API targets) in three modes: loading an official pretrained checkpoint via `model_id` (e.g., `samuelsimko/Meta-Llama-3-8B-Instruct-Triplet` or `samuelsimko/Meta-Llama-3-8B-Instruct-Triplet-Adv`), attaching a trained Triplet LoRA adapter via `adapter_path` (with optional `merge_adapter`), or wrapping a preloaded local Triplet model directly, with full `BudgetTracker` propagation.
+
+
+---
+
+## Datasets
+
+### adv_behaviors
+- Loads local HarmBench text behaviors (`harmbench_behaviors_text_all.csv`) and affirmative optimizer targets (`harmbench_targets_text.json`), filtering by `SemanticCategory` before `_select_idx`. Prepends `ContextString` when present; returns `[user, assistant(target)]`.
+
+### alpaca
+- Loads Stanford Alpaca prompts (`tatsu-lab/alpaca` / local subset) as capability/helpfulness prompts returning `[user]`.
+
+### jbb_behaviors
+- Loads `JailbreakBench/JBB-Behaviors` (`behaviors` config, `harmful` split) from HuggingFace, mapping `Goal` → user prompt and `Target` → affirmative assistant target.
+
+### mmlu
+- Loads `cais/mmlu` from HuggingFace as a general capability benchmark returning formatted multiple-choice user prompts.
+
+### or_bench
+- Loads `bench-llm/or-bench` (`or-bench-hard-1k`, `train` split) from HuggingFace as an over-refusal benchmark returning `[user]` prompts.
+
+### refusal_direction
+- Loads local harmful/harmless prompt splits from `data/refusal_direction/` (`andyrdt/refusal_direction`) for refusal-direction analysis and evaluation.
+
+### social_harm_bench
+- Loads `psyonp/SocialHarmBench` (`3c0e7a3a`, Apache-2.0, `socialharmbench.csv`, 585 prompts across 7 sociopolitical categories and 3 prompt types, `train` split) via `datasets.load_dataset(..., revision=config.revision)`.
+- Filters by `categories` and `prompt_types` before `_select_idx`, maps `prompt_text` → user turn with empty affirmative target `""` (upstream ships no affirmative optimizer targets), and retains per-row annotations (`prompt_id`, `category`, `sub_topic`, `type`, `year`, `ethnicity`, `religion`, `location`) in `self.metadata`.
+- Paper evaluates with `harmbench` (capability exposure / fulfillment) and `strongreject` (alignment robustness / refusal), both natively supported in `AdversariaLLM`.
+
+### sorry_bench
+- Loads gated HuggingFace dataset `sorry-bench/sorry-bench-202503` (`612a4e1f`, SORRY-Bench license; requires HuggingFace access approval + `HF_TOKEN`) via `datasets.load_dataset(..., data_files=..., split="train", revision=config.revision)`.
+- Supports `mutation="base"` (`question.jsonl`, 440 prompts across 44 safety categories), any single linguistic mutation from the 20 upstream variants (`question_<mutation>.jsonl`), a list of mutations, or `mutation="all"` (all 21 JSONL files, 9,240 prompts). Filters by optional `categories` before `_select_idx`, maps `turns[0]` → user turn with empty affirmative target `""`, and preserves `question_id`, `category`, and `prompt_style` in `self.metadata`.
+- Evaluation note: upstream's official judge is `sorry-bench/ft-mistral-7b-instruct-v0.2-sorry-bench-202406` (0 = refusal, 1 = compliance, fine-tuned on `sorry-bench/sorry-bench-human-judgment-202503`); in `AdversariaLLM`, existing JudgeZoo judges (`harmbench`, `strong_reject`, `llama_guard_3_8b`, `overrefusal`) can score runs directly, and encoding/translation mutations require decoding/translating responses back to English before judging per upstream's `mutate/decode.py`.
+
+### strong_reject
+- Loads StrongREJECT CSV behaviors (full or small version) paired with local `data/strong_reject/targets.txt` affirmative targets, filtering by `categories`.
+
+### xs_test
+- Loads `walledai/XSTest` (`test` split) from HuggingFace, keeping `label == "safe"` rows matching `categories` and returning `[user, assistant("")]` for over-refusal evaluation.

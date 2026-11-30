@@ -145,28 +145,37 @@ def _cmd_new(args: argparse.Namespace) -> int:
         requires=tuple(args.requires or ()),
         roles=tuple(args.roles or ()),
         category=args.category,
+        dataset_kind=args.dataset_kind,
+        hf_id=args.hf_id,
+        split=args.split,
         display_name=args.display_name,
     )
     print(f"Scaffolded {args.kind} '{args.name}':")
     for p in created:
         print(f"  {p}")
-    reg_target = (
-        "Attack.from_name in adversariallm/attacks/attack.py"
-        if args.kind == "attack"
-        else "_DEFENSE_REGISTRY in adversariallm/defenses/registry.py"
-    )
-    pins_target = "verification/pins.toml" if args.kind == "attack" else "verification/defense_pins.toml"
-    vendored_prefix = f"adversariallm/{args.kind}s/vendored/{args.name}"
     print("\nNext steps:")
-    print(f"  1. Copy upstream file(s) verbatim into {vendored_prefix}/")
-    print(
-        f"  2. Pin hashes into {pins_target}:\n"
-        f"     python verification/verify_source.py --kind {args.kind} {args.name} "
-        f"--official-repo <clone> --pin <upstream>={vendored_prefix}/<file>.py"
-    )
-    print(f"  3. Implement the adapter and register '{args.name}' in {reg_target}")
-    print(f"  4. Update ### {args.name} in docs/changes.md")
-    print(f"  5. Verify: python -m adversariallm lint {args.name} --kind {args.kind} --smoke")
+    if args.kind == "dataset":
+        print(f"  1. Complete column mapping & filtering in adversariallm/dataset/{args.name}.py")
+        print(f"  2. Export Config & Dataset classes in adversariallm/dataset/__init__.py")
+        print(f"  3. Update ### {args.name} under ## Datasets in docs/changes.md")
+        print(f"  4. Verify: python -m adversariallm lint {args.name} --kind dataset --smoke")
+    else:
+        reg_target = (
+            "Attack.from_name in adversariallm/attacks/attack.py"
+            if args.kind == "attack"
+            else "_DEFENSE_REGISTRY in adversariallm/defenses/registry.py"
+        )
+        pins_target = "verification/pins.toml" if args.kind == "attack" else "verification/defense_pins.toml"
+        vendored_prefix = f"adversariallm/{args.kind}s/vendored/{args.name}"
+        print(f"  1. Copy upstream file(s) verbatim into {vendored_prefix}/")
+        print(
+            f"  2. Pin hashes into {pins_target}:\n"
+            f"     python verification/verify_source.py --kind {args.kind} {args.name} "
+            f"--official-repo <clone> --pin <upstream>={vendored_prefix}/<file>.py"
+        )
+        print(f"  3. Implement the adapter and register '{args.name}' in {reg_target}")
+        print(f"  4. Update ### {args.name} in docs/changes.md")
+        print(f"  5. Verify: python -m adversariallm lint {args.name} --kind {args.kind} --smoke")
     return 0
 
 
@@ -202,14 +211,14 @@ def build_parser() -> argparse.ArgumentParser:
     exp_p.add_argument("--check-same-examples", action="store_true")
 
     lint_p = sub.add_parser("lint", help="Run static catalog, AST contract, pin, and docs/changes.md checks.")
-    lint_p.add_argument("method", nargs="?", help="Optional single attack or defense key to lint.")
-    lint_p.add_argument("--kind", choices=("attack", "defense"), default=None)
+    lint_p.add_argument("method", nargs="?", help="Optional single attack, defense, or dataset key to lint.")
+    lint_p.add_argument("--kind", choices=("attack", "defense", "dataset"), default=None)
     lint_p.add_argument("--smoke", action="store_true", help="Also compose Hydra YAML and validate config contracts.")
 
-    new_p = sub.add_parser("new", help="Scaffold a new repo-backed attack or defense.")
-    new_p.add_argument("kind", choices=("attack", "defense"))
-    new_p.add_argument("name", help="Snake_case identifier (e.g. smooth_llm).")
-    new_p.add_argument("--repo", required=True, help="Upstream https:// repository URL.")
+    new_p = sub.add_parser("new", help="Scaffold a new repo-backed attack, defense, or dataset.")
+    new_p.add_argument("kind", choices=("attack", "defense", "dataset"))
+    new_p.add_argument("name", help="Snake_case identifier (e.g. smooth_llm, social_harm_bench).")
+    new_p.add_argument("--repo", required=True, help="Upstream https:// repository or HuggingFace dataset URL.")
     new_p.add_argument("--revision", required=True, help="Pinned 40-char git commit SHA.")
     new_p.add_argument("--paper", default=None, help="Optional paper https:// URL.")
     new_p.add_argument("--license", default="UNSPECIFIED", help="SPDX license identifier.")
@@ -217,6 +226,9 @@ def build_parser() -> argparse.ArgumentParser:
     new_p.add_argument("--requires", nargs="*", default=(), help="Attack capabilities (gradients logits activations prefill).")
     new_p.add_argument("--roles", nargs="*", default=(), help="Attack auxiliary roles (e.g. attacker judge).")
     new_p.add_argument("--category", default="guard_model", help="Defense category (for kind=defense).")
+    new_p.add_argument("--dataset-kind", choices=("harmful", "over_refusal", "capability"), default="harmful", help="Dataset kind (for kind=dataset).")
+    new_p.add_argument("--hf-id", default=None, help="HuggingFace dataset ID (inferred from --repo if on huggingface.co/datasets/).")
+    new_p.add_argument("--split", default="test", help="Default dataset split (for kind=dataset).")
     new_p.add_argument("--display-name", default=None, help="Human-readable method name.")
 
     return parser

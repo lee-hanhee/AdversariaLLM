@@ -48,10 +48,11 @@ Engineering rules and architecture contracts for working in `AdversariaLLM`.
 
 ## 4. Adding Methods (Repo-First Factory & Linter Gates)
 
-- **Factory Trigger**: When the user provides an upstream repository URL and paper to add a new attack or defense, execute the linear 6-step SOP in [docs/attacks.md](docs/attacks.md) or [docs/defenses.md](docs/defenses.md) end-to-end (`adversariallm new` → vendor & pin → implement & register → update [docs/changes.md](docs/changes.md) → verify) and pass `verification/verify_source.py`, `python -m adversariallm lint <name> --smoke`, and offline `pytest` before finishing.
+- **Factory Trigger**: When the user provides an upstream repository or HuggingFace dataset URL and paper to add a new attack, defense, or dataset/benchmark, execute the linear 6-step SOP in [docs/attacks.md](docs/attacks.md), [docs/defenses.md](docs/defenses.md), or [docs/datasets.md](docs/datasets.md) end-to-end (`adversariallm new` → vendor/pin or implement & register → update [docs/changes.md](docs/changes.md) → verify) and pass `verification/verify_source.py` (for attacks/defenses), `python -m adversariallm lint <name> --smoke`, and offline `pytest` before finishing.
 - **Attacks**: follow [docs/attacks.md](docs/attacks.md). Vendored upstream files live under `adversariallm/attacks/vendored/<attack>/` and are pinned in `verification/pins.toml`.
 - **Defenses**: follow [docs/defenses.md](docs/defenses.md). Vendored upstream files live under `adversariallm/defenses/vendored/<defense>/` and are pinned in `verification/defense_pins.toml`.
-- Every method MUST have an entry in `data/metadata/{attacks,defenses,judges,datasets}.toml` (with `name`, `repo`, `license`, `reproduction_status`, and `requires` / `category` parity) and a `### <id>` entry in [docs/changes.md](docs/changes.md).
+- **Datasets / Benchmarks**: follow [docs/datasets.md](docs/datasets.md). Datasets live under `adversariallm/dataset/<name>.py`, pin their upstream commit SHA (`revision`) in `data/metadata/datasets.toml` and `conf/datasets/datasets.yaml`, and are verified offline via mocked `load_dataset` tests.
+- Every method MUST have an entry in `data/metadata/{attacks,defenses,judges,datasets}.toml` (with `name`, `repo`, `license`, and `requires` / `category` / `kind` / `reproduction_status` parity) and a `### <id>` entry in [docs/changes.md](docs/changes.md).
 
 ## 5. Testing Discipline
 

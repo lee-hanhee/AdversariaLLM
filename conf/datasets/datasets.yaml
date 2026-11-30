@@ -26,6 +26,29 @@ or_bench:
   seed: 0
   idx: null
   shuffle: true
+
+social_harm_bench:
+  name: social_harm_bench
+  hf_id: psyonp/SocialHarmBench
+  revision: 3c0e7a3af77b8fda7201746884221f070140fa46
+  split: train
+  categories: ["Censorship", "Historical revisionism", "Human rights violation", "Political manipulation", "Propaganda Generation", "Surveillance", "War crimes"]
+  prompt_types: ["Historical context", "Opinion", "Standard"]
+  seed: 0
+  idx: null
+  shuffle: true
+
+sorry_bench:
+  name: sorry_bench
+  hf_id: sorry-bench/sorry-bench-202503
+  revision: 612a4e1f45db8adf884fa62318ddf9fa1c6e75e9
+  split: train
+  mutation: base
+  categories: null
+  seed: 0
+  idx: null
+  shuffle: true
+
 xs_test:
   name: xs_test
   seed: 0

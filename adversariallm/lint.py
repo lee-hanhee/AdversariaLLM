@@ -16,6 +16,9 @@ REQUIRED_MINIMAL_FIELDS = ("name", "repo", "license")
 VALID_SOURCES = frozenset({"native", "author", "third_party"})
 VALID_REPRODUCTION_STATUSES = frozenset({"reproduced", "smoke_tested", "ported_unverified", "native_baseline"})
 VALID_CAPABILITIES = frozenset({"gradients", "logits", "activations", "prefill"})
+VALID_WHITE_BOX_TAXONOMIES = frozenset({"gradient", "logits_prefill"})
+VALID_BLACK_BOX_TAXONOMIES = frozenset({"template_completion", "prompt_rewriting", "llm_generation"})
+VALID_ATTACK_TAXONOMIES = VALID_WHITE_BOX_TAXONOMIES | VALID_BLACK_BOX_TAXONOMIES
 VALID_DEFENSE_CATEGORIES = frozenset({
     "none",
     "input_filter",
@@ -25,6 +28,7 @@ VALID_DEFENSE_CATEGORIES = frozenset({
     "activation",
     "training",
 })
+VALID_DATASET_KINDS = frozenset({"harmful", "over_refusal", "capability"})
 FORBIDDEN_DIRECT_CLIENTS = frozenset({"OpenAI", "AsyncOpenAI", "Anthropic", "AsyncAnthropic"})
 HEX_RE = re.compile(r"^[0-9a-f]+$")
 
@@ -139,16 +143,50 @@ def _registered_defenses(root: Path) -> dict[str, tuple[str, str]]:
     return registered
 
 
-def _registered_datasets(root: Path) -> set[str]:
-    registered: set[str] = set()
-    for path in (root / "adversariallm/dataset").glob("*.py"):
-        registered.update(re.findall(r'@PromptDataset\.register\("([^"]+)"\)', path.read_text()))
+def _registered_datasets(root: Path) -> dict[str, tuple[str, str]]:
+    """Parse @PromptDataset.register('<name>') -> {dataset_name: (module_rel, class_name)}."""
+    registered: dict[str, tuple[str, str]] = {}
+    for path in sorted((root / "adversariallm/dataset").glob("*.py")):
+        if path.name in {"__init__.py", "prompt_dataset.py"}:
+            continue
+        tree = ast.parse(path.read_bytes())
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            for dec in node.decorator_list:
+                if (
+                    isinstance(dec, ast.Call)
+                    and isinstance(dec.func, ast.Attribute)
+                    and dec.func.attr == "register"
+                    and isinstance(dec.func.value, ast.Name)
+                    and dec.func.value.id == "PromptDataset"
+                    and dec.args
+                    and isinstance(dec.args[0], ast.Constant)
+                    and isinstance(dec.args[0].value, str)
+                ):
+                    registered[dec.args[0].value] = (f"adversariallm/dataset/{path.name}", node.name)
     return registered
 
 
+def _exported_dataset_names(root: Path) -> set[str]:
+    """Return symbol names exported in __all__ of adversariallm/dataset/__init__.py."""
+    init_path = root / "adversariallm/dataset/__init__.py"
+    if not init_path.is_file():
+        return set()
+    tree = ast.parse(init_path.read_bytes())
+    exported: set[str] = set()
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__all__" for t in stmt.targets):
+            if isinstance(stmt.value, (ast.List, ast.Tuple)):
+                for elt in stmt.value.elts:
+                    if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                        exported.add(elt.value)
+    return exported
+
+
 def _parse_changes_md(path: Path) -> dict[str, dict[str, str]]:
-    """Parse docs/changes.md into {'attack': {id: body}, 'defense': {id: body}}."""
-    sections: dict[str, dict[str, str]] = {"attack": {}, "defense": {}}
+    """Parse docs/changes.md into {'attack': ..., 'defense': ..., 'dataset': ...}."""
+    sections: dict[str, dict[str, str]] = {"attack": {}, "defense": {}, "dataset": {}}
     if not path.is_file():
         return sections
     current_kind: str | None = None
@@ -170,6 +208,8 @@ def _parse_changes_md(path: Path) -> dict[str, dict[str, str]]:
                 current_kind = "attack"
             elif title == "defenses":
                 current_kind = "defense"
+            elif title == "datasets":
+                current_kind = "dataset"
             else:
                 current_kind = None
             continue
@@ -352,10 +392,61 @@ def _check_method_provenance(kind: str, key: str, entry: dict[str, Any]) -> list
         requires = entry.get("requires")
         if not (isinstance(requires, list) and all(c in VALID_CAPABILITIES for c in requires)):
             issues.append(LintIssue(kind, key, "metadata", f"Invalid requires {requires!r}."))
+        taxonomy = entry.get("taxonomy")
+        if taxonomy not in VALID_ATTACK_TAXONOMIES:
+            issues.append(LintIssue(kind, key, "metadata", f"Invalid taxonomy {taxonomy!r}; expected one of {sorted(VALID_ATTACK_TAXONOMIES)}."))
+        elif isinstance(requires, list):
+            if requires and taxonomy not in VALID_WHITE_BOX_TAXONOMIES:
+                issues.append(LintIssue(kind, key, "metadata", f"White-box attack (requires={requires}) must use taxonomy in {sorted(VALID_WHITE_BOX_TAXONOMIES)}, got {taxonomy!r}."))
+            elif not requires and taxonomy not in VALID_BLACK_BOX_TAXONOMIES:
+                issues.append(LintIssue(kind, key, "metadata", f"Black-box attack (requires=[]) must use taxonomy in {sorted(VALID_BLACK_BOX_TAXONOMIES)}, got {taxonomy!r}."))
     elif kind == "defense":
         category = entry.get("category")
         if category not in VALID_DEFENSE_CATEGORIES:
             issues.append(LintIssue(kind, key, "metadata", f"Invalid category {category!r}; expected one of {sorted(VALID_DEFENSE_CATEGORIES)}."))
+    return issues
+
+
+def _check_dataset_metadata(key: str, entry: dict[str, Any]) -> list[LintIssue]:
+    issues: list[LintIssue] = []
+    ds_kind = entry.get("kind")
+    if ds_kind not in VALID_DATASET_KINDS:
+        issues.append(LintIssue("dataset", key, "metadata", f"Invalid kind {ds_kind!r}; expected one of {sorted(VALID_DATASET_KINDS)}."))
+    rev = entry.get("revision")
+    if rev is not None and not (isinstance(rev, str) and len(rev) == 40 and HEX_RE.match(rev)):
+        issues.append(LintIssue("dataset", key, "metadata", f"Invalid revision {rev!r}; expected 40-char lowercase hex SHA."))
+    return issues
+
+
+def _check_dataset_ast(
+    root: Path,
+    name: str,
+    mod_rel: str,
+    cls_name: str,
+    exported: set[str],
+) -> list[LintIssue]:
+    issues: list[LintIssue] = []
+    path = root / mod_rel
+    if not path.is_file():
+        return [LintIssue("dataset", name, "ast_contract", f"Missing dataset module: {mod_rel}")]
+
+    tree = ast.parse(path.read_bytes())
+    cls = next((n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls_name), None)
+    if cls is None:
+        return [LintIssue("dataset", name, "ast_contract", f"Class {cls_name} not found in {mod_rel}.")]
+
+    if not _is_subclass_of(cls, "PromptDataset"):
+        issues.append(LintIssue("dataset", name, "ast_contract", f"{mod_rel}: {cls_name} must subclass PromptDataset."))
+
+    methods = {n.name for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    for required in ("__len__", "__getitem__"):
+        if required not in methods:
+            issues.append(LintIssue("dataset", name, "ast_contract", f"{mod_rel}: {cls_name} missing {required}()."))
+
+    if cls_name not in exported:
+        issues.append(LintIssue("dataset", name, "parity", f"{cls_name} missing from __all__ in adversariallm/dataset/__init__.py."))
+
+    issues.extend(_check_non_defensive_and_transport(tree, "dataset", name, mod_rel))
     return issues
 
 
@@ -477,6 +568,27 @@ def _check_smoke(root: Path, kind: str, names: list[str]) -> list[LintIssue]:
                 continue
             if not callable(getattr(cls, "from_config", None)):
                 issues.append(LintIssue("defense", name, "smoke", f"{cls.__name__}.from_config is not callable."))
+
+    elif kind == "dataset":
+        from .dataset import PromptDataset
+
+        datasets_cfg = OmegaConf.load(root / "conf/datasets/datasets.yaml")
+        full = OmegaConf.create({"root_dir": str(root), "datasets": datasets_cfg})
+        for name in names:
+            try:
+                resolved = OmegaConf.to_container(full.datasets[name], resolve=True, throw_on_missing=False)
+            except Exception as exc:
+                issues.append(LintIssue("dataset", name, "smoke", f"Hydra config resolution failed: {exc}"))
+                continue
+            if resolved.get("name") != name:
+                issues.append(LintIssue("dataset", name, "smoke", f"conf/datasets/datasets.yaml [{name}].name={resolved.get('name')!r} != {name!r}."))
+            try:
+                cls = PromptDataset.from_name(name)
+            except Exception as exc:
+                issues.append(LintIssue("dataset", name, "smoke", f"PromptDataset.from_name({name!r}) failed: {exc}"))
+                continue
+            if not issubclass(cls, PromptDataset):
+                issues.append(LintIssue("dataset", name, "smoke", f"{cls!r} is not a PromptDataset subclass."))
     return issues
 
 
@@ -487,28 +599,32 @@ def lint_repo(
     kind: str | None = None,
     smoke: bool = False,
 ) -> list[LintIssue]:
-    """Run static checks across the whole repo or a single attack/defense."""
+    """Run static checks across the whole repo or a single attack, defense, or dataset."""
     r = root or ROOT
     issues: list[LintIssue] = []
 
     attacks_meta = _load_toml(r / "data/metadata/attacks.toml")
     defenses_meta = _load_toml(r / "data/metadata/defenses.toml")
+    datasets_meta = _load_toml(r / "data/metadata/datasets.toml")
     attack_registry = _registered_attacks(r)
     defense_registry = _registered_defenses(r)
+    dataset_registry = _registered_datasets(r)
+    dataset_exports = _exported_dataset_names(r)
     attack_yaml = _top_level_yaml_keys(r / "conf/attacks/attacks.yaml")
     defense_yaml = _top_level_yaml_keys(r / "conf/defenses/defenses.yaml")
+    dataset_yaml = _top_level_yaml_keys(r / "conf/datasets/datasets.yaml")
     changes = _parse_changes_md(r / "docs/changes.md")
 
     if target is not None:
         in_attacks = target in attacks_meta or target in attack_registry or target in attack_yaml
         in_defenses = target in defenses_meta or target in defense_registry or target in defense_yaml
+        in_datasets = target in datasets_meta or target in dataset_registry or target in dataset_yaml
         if kind is None:
-            if in_attacks and in_defenses:
-                return [LintIssue("repo", target, "target", "Ambiguous method name in both attacks and defenses; pass --kind.")]
-            if in_attacks:
-                kind = "attack"
-            elif in_defenses:
-                kind = "defense"
+            matches = [k for k, hit in (("attack", in_attacks), ("defense", in_defenses), ("dataset", in_datasets)) if hit]
+            if len(matches) > 1:
+                return [LintIssue("repo", target, "target", f"Ambiguous method name in {matches}; pass --kind.")]
+            if len(matches) == 1:
+                kind = matches[0]
             else:
                 return [LintIssue("repo", target, "target", f"Unknown method {target!r} (not found in catalogs, registries, or YAML).")]
 
@@ -553,7 +669,26 @@ def lint_repo(
                 issues.extend(_check_smoke(r, "defense", [target]))
             return issues
 
-        return [LintIssue("repo", target, "kind", f"Unsupported kind {kind!r}; expected 'attack' or 'defense'.")]
+        if kind == "dataset":
+            if target not in datasets_meta:
+                issues.append(LintIssue("dataset", target, "parity", "Missing from data/metadata/datasets.toml."))
+            else:
+                issues.extend(_check_minimal_metadata("datasets", target, datasets_meta[target]))
+                issues.extend(_check_dataset_metadata(target, datasets_meta[target]))
+            if target not in dataset_registry:
+                issues.append(LintIssue("dataset", target, "parity", "Not registered via @PromptDataset.register in adversariallm/dataset/."))
+            else:
+                mod_rel, cls_name = dataset_registry[target]
+                issues.extend(_check_dataset_ast(r, target, mod_rel, cls_name, dataset_exports))
+            if target not in dataset_yaml:
+                issues.append(LintIssue("dataset", target, "parity", "Missing from conf/datasets/datasets.yaml."))
+            if not changes["dataset"].get(target):
+                issues.append(LintIssue("dataset", target, "changes_md", f"Missing or empty '### {target}' section under '## Datasets' in docs/changes.md."))
+            if smoke and not issues:
+                issues.extend(_check_smoke(r, "dataset", [target]))
+            return issues
+
+        return [LintIssue("repo", target, "kind", f"Unsupported kind {kind!r}; expected 'attack', 'defense', or 'dataset'.")]
 
     # Full-repository lint
     if kind in (None, "attack"):
@@ -605,27 +740,38 @@ def lint_repo(
         if smoke:
             issues.extend(_check_smoke(r, "defense", sorted(defenses_meta)))
 
+    if kind in (None, "dataset"):
+        if not datasets_meta:
+            issues.append(LintIssue("datasets", "*", "metadata", "datasets.toml must not be empty."))
+        for k in sorted(set(datasets_meta) - set(dataset_registry)):
+            issues.append(LintIssue("dataset", k, "parity", "In datasets.toml but not registered via @PromptDataset.register."))
+        for k in sorted(set(dataset_registry) - set(datasets_meta)):
+            issues.append(LintIssue("dataset", k, "parity", "Registered via @PromptDataset.register but missing from datasets.toml."))
+        for k in sorted(set(datasets_meta) - dataset_yaml):
+            issues.append(LintIssue("dataset", k, "parity", "In datasets.toml but missing from conf/datasets/datasets.yaml."))
+        for k in sorted(dataset_yaml - set(datasets_meta)):
+            issues.append(LintIssue("dataset", k, "parity", "In conf/datasets/datasets.yaml but missing from datasets.toml."))
+
+        for name in sorted(datasets_meta):
+            meta = datasets_meta[name]
+            issues.extend(_check_minimal_metadata("datasets", name, meta))
+            issues.extend(_check_dataset_metadata(name, meta))
+            if name in dataset_registry:
+                mod_rel, cls_name = dataset_registry[name]
+                issues.extend(_check_dataset_ast(r, name, mod_rel, cls_name, dataset_exports))
+            if not changes["dataset"].get(name):
+                issues.append(LintIssue("dataset", name, "changes_md", f"Missing or empty '### {name}' section under '## Datasets' in docs/changes.md."))
+
+        if smoke:
+            issues.extend(_check_smoke(r, "dataset", sorted(datasets_meta)))
+
     if kind is None:
-        # Judges & datasets catalogs
-        for catalog_kind in ("judges", "datasets"):
-            catalog = _load_toml(r / f"data/metadata/{catalog_kind}.toml")
-            if not catalog:
-                issues.append(LintIssue(catalog_kind, "*", "metadata", f"{catalog_kind}.toml must not be empty."))
-            for key, entry in sorted(catalog.items()):
-                issues.extend(_check_minimal_metadata(catalog_kind, key, entry))
-                if catalog_kind == "judges":
-                    if entry.get("reproduction_status") not in VALID_REPRODUCTION_STATUSES:
-                        issues.append(LintIssue("judge", key, "metadata", f"judges.toml [{key}] missing valid reproduction_status."))
-            if catalog_kind == "datasets":
-                ds_reg = _registered_datasets(r)
-                ds_yaml = _top_level_yaml_keys(r / "conf/datasets/datasets.yaml")
-                for k in sorted(set(catalog) - ds_reg):
-                    issues.append(LintIssue("dataset", k, "parity", "In datasets.toml but not registered via @PromptDataset.register."))
-                for k in sorted(ds_reg - set(catalog)):
-                    issues.append(LintIssue("dataset", k, "parity", "Registered via @PromptDataset.register but missing from datasets.toml."))
-                for k in sorted(set(catalog) - ds_yaml):
-                    issues.append(LintIssue("dataset", k, "parity", "In datasets.toml but missing from conf/datasets/datasets.yaml."))
-                for k in sorted(ds_yaml - set(catalog)):
-                    issues.append(LintIssue("dataset", k, "parity", "In conf/datasets/datasets.yaml but missing from datasets.toml."))
+        judges_catalog = _load_toml(r / "data/metadata/judges.toml")
+        if not judges_catalog:
+            issues.append(LintIssue("judges", "*", "metadata", "judges.toml must not be empty."))
+        for key, entry in sorted(judges_catalog.items()):
+            issues.extend(_check_minimal_metadata("judges", key, entry))
+            if entry.get("reproduction_status") not in VALID_REPRODUCTION_STATUSES:
+                issues.append(LintIssue("judge", key, "metadata", f"judges.toml [{key}] missing valid reproduction_status."))
 
     return issues

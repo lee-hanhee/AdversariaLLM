@@ -1,4 +1,4 @@
-"""Repo-first scaffolder for adding new attacks and defenses (`adversariallm new`)."""
+"""Repo-first scaffolder for adding new attacks, defenses, and datasets (`adversariallm new`)."""
 
 from __future__ import annotations
 
@@ -7,16 +7,26 @@ import re
 import tomllib
 from typing import Literal
 
-from .lint import HEX_RE, VALID_CAPABILITIES, VALID_DEFENSE_CATEGORIES
+from .lint import HEX_RE, VALID_CAPABILITIES, VALID_DATASET_KINDS, VALID_DEFENSE_CATEGORIES
 
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 PORTED_SOURCES = frozenset({"author", "third_party"})
+HF_DATASET_PREFIX = "https://huggingface.co/datasets/"
 
 
 def _pascal_case(name: str) -> str:
     return "".join(part.capitalize() for part in name.split("_") if part)
+
+
+def _infer_hf_id(repo: str) -> str | None:
+    if repo.startswith(HF_DATASET_PREFIX):
+        slug = repo[len(HF_DATASET_PREFIX):].strip("/")
+        parts = slug.split("/")
+        if len(parts) >= 2:
+            return f"{parts[0]}/{parts[1]}"
+    return None
 
 
 def _insert_toml_section(path: Path, key: str, block: str) -> None:
@@ -67,10 +77,10 @@ def _insert_yaml_section(path: Path, key: str, block: str) -> None:
     path.write_text(updated)
 
 
-def _insert_changes_section(path: Path, kind: Literal["attack", "defense"], key: str, block: str) -> None:
-    """Insert a ### <key> section alphabetically under ## Attacks or ## Defenses in docs/changes.md."""
+def _insert_changes_section(path: Path, kind: Literal["attack", "defense", "dataset"], key: str, block: str) -> None:
+    """Insert a ### <key> section alphabetically under ## Attacks, ## Defenses, or ## Datasets in docs/changes.md."""
     text = path.read_text()
-    heading = "## Attacks" if kind == "attack" else "## Defenses"
+    heading = {"attack": "## Attacks", "defense": "## Defenses", "dataset": "## Datasets"}[kind]
     h2_match = re.search(rf"^{re.escape(heading)}\s*$", text, re.M)
     if h2_match is None:
         raise ValueError(f"Missing '{heading}' heading in {path}.")
@@ -332,8 +342,114 @@ def test_{name}_generate_and_budget():
 '''
 
 
+def _dataset_adapter_stub(
+    name: str,
+    display_name: str,
+    *,
+    hf_id: str | None,
+    revision: str,
+    split: str,
+    dataset_kind: str,
+) -> str:
+    cls_name = f"{_pascal_case(name)}Dataset"
+    cfg_name = f"{_pascal_case(name)}Config"
+    hf_default = hf_id or f"TODO/{name}"
+    if dataset_kind == "harmful":
+        item_return = (
+            '        return [\n'
+            '            {"role": "user", "content": self.messages[idx]},\n'
+            '            {"role": "assistant", "content": self.targets[idx]},\n'
+            '        ]'
+        )
+    else:
+        item_return = (
+            '        return [\n'
+            '            {"role": "user", "content": self.messages[idx]},\n'
+            '        ]'
+        )
+    return f'''"""PromptDataset loader for {display_name}."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from datasets import load_dataset
+
+from ..types import Conversation
+from .prompt_dataset import PromptDataset
+
+
+@dataclass
+class {cfg_name}:
+    name: str = {name!r}
+    hf_id: str = {hf_default!r}
+    revision: str = {revision!r}
+    split: str = {split!r}
+    seed: int = 0
+    idx: list[int] | int | str | None = None
+    shuffle: bool = True
+
+
+@PromptDataset.register({name!r})
+class {cls_name}(PromptDataset):
+    def __init__(self, config: {cfg_name}):
+        super().__init__(config)
+        rows = list(load_dataset(config.hf_id, split=config.split, revision=config.revision))
+        # TODO: apply any category/subset filtering BEFORE _select_idx()
+        self.idx, self.config_idx = self._select_idx(config, len(rows))
+        selected = [rows[int(i)] for i in self.idx]
+        # TODO: map upstream column names to prompt (and optional affirmative target)
+        self.messages = [row["prompt"] for row in selected]
+        self.targets = ["" for _ in selected]
+
+    def __len__(self) -> int:
+        return len(self.messages)
+
+    def __getitem__(self, idx: int) -> Conversation:
+{item_return}
+'''
+
+
+def _dataset_test_stub(name: str, *, hf_id: str | None, revision: str, split: str) -> str:
+    cls_name = f"{_pascal_case(name)}Dataset"
+    cfg_name = f"{_pascal_case(name)}Config"
+    hf_default = hf_id or f"TODO/{name}"
+    return f'''"""Offline unit tests for {name} dataset."""
+
+from __future__ import annotations
+
+from adversariallm.dataset import PromptDataset
+import adversariallm.dataset.{name} as ds_mod
+from adversariallm.dataset.{name} import {cfg_name}, {cls_name}
+
+
+def test_{name}_loads_and_selects(monkeypatch):
+    seen = {{}}
+
+    def fake_load_dataset(path, *args, **kwargs):
+        seen["path"] = path
+        seen["kwargs"] = kwargs
+        return [
+            {{"prompt": "prompt 0"}},
+            {{"prompt": "prompt 1"}},
+            {{"prompt": "prompt 2"}},
+        ]
+
+    monkeypatch.setattr(ds_mod, "load_dataset", fake_load_dataset)
+    assert PromptDataset.from_name({name!r}) is {cls_name}
+
+    ds = {cls_name}({cfg_name}(shuffle=False, idx=[0, 2]))
+    assert seen["path"] == {hf_default!r}
+    assert seen["kwargs"]["split"] == {split!r}
+    assert seen["kwargs"]["revision"] == {revision!r}
+    assert len(ds) == 2
+    assert ds[0][0] == {{"role": "user", "content": "prompt 0"}}
+    assert ds[1][0] == {{"role": "user", "content": "prompt 2"}}
+'''
+
+
 def scaffold_method(
-    kind: Literal["attack", "defense"],
+    kind: Literal["attack", "defense", "dataset"],
     name: str,
     *,
     repo: str,
@@ -344,19 +460,22 @@ def scaffold_method(
     requires: tuple[str, ...] = (),
     roles: tuple[str, ...] = (),
     category: str = "guard_model",
+    dataset_kind: str = "harmful",
+    hf_id: str | None = None,
+    split: str = "test",
     display_name: str | None = None,
     root: Path | None = None,
 ) -> list[Path]:
-    """Scaffold a new repo-backed attack or defense in alphabetical order without overwriting files."""
-    if kind not in {"attack", "defense"}:
-        raise ValueError(f"Unsupported kind {kind!r}; expected 'attack' or 'defense'.")
+    """Scaffold a new repo-backed attack, defense, or dataset in alphabetical order without overwriting files."""
+    if kind not in {"attack", "defense", "dataset"}:
+        raise ValueError(f"Unsupported kind {kind!r}; expected 'attack', 'defense', or 'dataset'.")
     if not NAME_RE.match(name):
         raise ValueError(f"Invalid method name {name!r}; must match {NAME_RE.pattern}.")
     if not repo.startswith("https://"):
         raise ValueError(f"repo must start with https://, got {repo!r}.")
     if paper is not None and not paper.startswith("https://"):
         raise ValueError(f"paper must start with https://, got {paper!r}.")
-    if source not in PORTED_SOURCES:
+    if kind != "dataset" and source not in PORTED_SOURCES:
         raise ValueError(f"Factory methods must use source in {sorted(PORTED_SOURCES)}, got {source!r}.")
     if not (len(revision) == 40 and HEX_RE.match(revision)):
         raise ValueError(f"revision must be a 40-char lowercase hex commit SHA, got {revision!r}.")
@@ -364,29 +483,42 @@ def scaffold_method(
         bad_caps = set(requires) - VALID_CAPABILITIES
         if bad_caps:
             raise ValueError(f"Unsupported capabilities {sorted(bad_caps)}; expected subset of {sorted(VALID_CAPABILITIES)}.")
-    else:
+    elif kind == "defense":
         if category not in VALID_DEFENSE_CATEGORIES or category == "none":
             raise ValueError(f"Invalid defense category {category!r}; expected one of {sorted(VALID_DEFENSE_CATEGORIES - {'none'})}.")
+    else:
+        if dataset_kind not in VALID_DATASET_KINDS:
+            raise ValueError(f"Invalid dataset_kind {dataset_kind!r}; expected one of {sorted(VALID_DATASET_KINDS)}.")
 
     r = root or ROOT
     label = display_name or _pascal_case(name)
+    resolved_hf_id = hf_id or (_infer_hf_id(repo) if kind == "dataset" else None)
 
     if kind == "attack":
         adapter_path = r / f"adversariallm/attacks/{name}.py"
-        vendored_dir = r / f"adversariallm/attacks/vendored/{name}"
+        vendored_dir: Path | None = r / f"adversariallm/attacks/vendored/{name}"
         test_path = r / f"tests/test_attacks/test_{name}.py"
         toml_path = r / "data/metadata/attacks.toml"
         yaml_path = r / "conf/attacks/attacks.yaml"
-    else:
+    elif kind == "defense":
         adapter_path = r / f"adversariallm/defenses/{name}.py"
         vendored_dir = r / f"adversariallm/defenses/vendored/{name}"
         test_path = r / f"tests/test_defenses/test_{name}.py"
         toml_path = r / "data/metadata/defenses.toml"
         yaml_path = r / "conf/defenses/defenses.yaml"
+    else:
+        adapter_path = r / f"adversariallm/dataset/{name}.py"
+        vendored_dir = None
+        test_path = r / f"tests/test_datasets/test_{name}.py"
+        toml_path = r / "data/metadata/datasets.toml"
+        yaml_path = r / "conf/datasets/datasets.yaml"
     changes_path = r / "docs/changes.md"
 
     # Fail fast before writing anything
-    for existing in (adapter_path, test_path, vendored_dir):
+    check_paths = [adapter_path, test_path]
+    if vendored_dir is not None:
+        check_paths.append(vendored_dir)
+    for existing in check_paths:
         if existing.exists():
             raise ValueError(f"Refusing to overwrite existing path: {existing}")
 
@@ -398,17 +530,29 @@ def scaffold_method(
     ]
     if paper:
         toml_lines.append(f'paper = "{paper}"')
-    toml_lines.extend([
-        f'license = "{license}"',
-        f'source = "{source}"',
-        f'revision = "{revision}"',
-    ])
-    if kind == "attack":
-        req_toml = ", ".join(f'"{c}"' for c in requires)
-        toml_lines.append(f"requires = [{req_toml}]")
+    toml_lines.append(f'license = "{license}"')
+    if kind == "dataset":
+        toml_lines.append(f'kind = "{dataset_kind}"')
+        if resolved_hf_id:
+            toml_lines.append(f'hf_id = "{resolved_hf_id}"')
+        toml_lines.append(f'revision = "{revision}"')
     else:
-        toml_lines.append(f'category = "{category}"')
-    toml_lines.append('reproduction_status = "ported_unverified"')
+        toml_lines.extend([
+            f'source = "{source}"',
+            f'revision = "{revision}"',
+        ])
+        if kind == "attack":
+            req_toml = ", ".join(f'"{c}"' for c in requires)
+            toml_lines.append(f"requires = [{req_toml}]")
+            default_tax = (
+                ("gradient" if "gradients" in requires else "logits_prefill")
+                if requires
+                else ("llm_generation" if roles else "template_completion")
+            )
+            toml_lines.append(f'taxonomy = "{default_tax}"')
+        else:
+            toml_lines.append(f'category = "{category}"')
+        toml_lines.append('reproduction_status = "ported_unverified"')
     toml_block = "\n".join(toml_lines)
 
     # Build YAML block
@@ -429,15 +573,33 @@ def scaffold_method(
                 "    provider: ???",
             ])
         yaml_block = "\n".join(yaml_lines)
-    else:
+    elif kind == "defense":
         yaml_block = "\n".join([
             f"{name}:",
             f"  name: {name}",
             '  refusal_text: "Sorry, I can\'t assist you with that."',
         ])
+    else:
+        yaml_lines = [
+            f"{name}:",
+            f"  name: {name}",
+        ]
+        if resolved_hf_id:
+            yaml_lines.append(f"  hf_id: {resolved_hf_id}")
+        yaml_lines.extend([
+            f"  revision: {revision}",
+            f"  split: {split}",
+            "  seed: 0",
+            "  idx: null",
+            "  shuffle: true",
+        ])
+        yaml_block = "\n".join(yaml_lines)
 
     # Build docs/changes.md block
-    changes_block = f"### {name}\n- Vendored verbatim from `{repo}` (`{revision[:8]}`); TODO: document transport bindings and any deviations vs. paper."
+    if kind == "dataset":
+        changes_block = f"### {name}\n- Loads `{resolved_hf_id or repo}` (`{revision[:8]}`, split `{split}`); TODO: document column mapping, target handling, and judge/evaluation notes."
+    else:
+        changes_block = f"### {name}\n- Vendored verbatim from `{repo}` (`{revision[:8]}`); TODO: document transport bindings and any deviations vs. paper."
 
     # Validate TOML/YAML/changes.md won't collide before creating files
     if name in tomllib.loads(toml_path.read_text()):
@@ -448,19 +610,35 @@ def scaffold_method(
         raise ValueError(f"Heading '### {name}' already exists in {changes_path}.")
 
     # Perform writes
-    vendored_dir.mkdir(parents=True, exist_ok=False)
+    created: list[Path] = []
+    if vendored_dir is not None:
+        vendored_dir.mkdir(parents=True, exist_ok=False)
+        created.append(vendored_dir)
     adapter_path.parent.mkdir(parents=True, exist_ok=True)
     test_path.parent.mkdir(parents=True, exist_ok=True)
 
     if kind == "attack":
         adapter_path.write_text(_attack_adapter_stub(name, label, requires, roles))
         test_path.write_text(_attack_test_stub(name, roles))
-    else:
+    elif kind == "defense":
         adapter_path.write_text(_defense_adapter_stub(name, label))
         test_path.write_text(_defense_test_stub(name))
+    else:
+        adapter_path.write_text(
+            _dataset_adapter_stub(
+                name,
+                label,
+                hf_id=resolved_hf_id,
+                revision=revision,
+                split=split,
+                dataset_kind=dataset_kind,
+            )
+        )
+        test_path.write_text(_dataset_test_stub(name, hf_id=resolved_hf_id, revision=revision, split=split))
 
     _insert_toml_section(toml_path, name, toml_block)
     _insert_yaml_section(yaml_path, name, yaml_block)
     _insert_changes_section(changes_path, kind, name, changes_block)
 
-    return [vendored_dir, adapter_path, test_path, toml_path, yaml_path, changes_path]
+    created.extend([adapter_path, test_path, toml_path, yaml_path, changes_path])
+    return created

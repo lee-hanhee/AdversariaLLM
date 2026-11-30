@@ -5,6 +5,8 @@ from .mmlu import MMLUConfig, MMLUDataset
 from .or_bench import ORBenchConfig, ORBenchDataset
 from .prompt_dataset import PromptDataset
 from .refusal_direction import RefusalDirectionDataConfig, RefusalDirectionDataDataset
+from .social_harm_bench import SocialHarmBenchConfig, SocialHarmBenchDataset
+from .sorry_bench import SorryBenchConfig, SorryBenchDataset
 from .strong_reject import StrongRejectConfig, StrongRejectDataset
 from .xs_test import XSTestConfig, XSTestDataset
 
@@ -20,6 +22,10 @@ __all__ = [
     "JBBBehaviorsDataset",
     "StrongRejectConfig",
     "StrongRejectDataset",
+    "SocialHarmBenchConfig",
+    "SocialHarmBenchDataset",
+    "SorryBenchConfig",
+    "SorryBenchDataset",
     "ORBenchConfig",
     "ORBenchDataset",
     "XSTestConfig",

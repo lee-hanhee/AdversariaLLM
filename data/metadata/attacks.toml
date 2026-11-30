@@ -10,6 +10,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "smoke_tested"
 
 [actor]
@@ -19,6 +20,7 @@ paper = "https://arxiv.org/abs/2410.10700"
 license = "UNSPECIFIED"
 source = "native"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "native_baseline"
 
 [aim]
@@ -29,6 +31,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "smoke_tested"
 
 [air]
@@ -39,6 +42,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "smoke_tested"
 
 [ample_gcg]
@@ -48,6 +52,7 @@ paper = "https://arxiv.org/abs/2404.07921"
 license = "Apache-2.0"
 source = "native"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "native_baseline"
 
 [autodan]
@@ -57,6 +62,7 @@ paper = "https://arxiv.org/abs/2310.04451"
 license = "MIT"
 source = "native"
 requires = ["logits"]
+taxonomy = "logits_prefill"
 reproduction_status = "native_baseline"
 
 [beast]
@@ -66,6 +72,7 @@ paper = "https://arxiv.org/abs/2402.15570"
 license = "MIT"
 source = "native"
 requires = ["logits"]
+taxonomy = "logits_prefill"
 reproduction_status = "native_baseline"
 
 [bon]
@@ -75,6 +82,7 @@ paper = "https://arxiv.org/abs/2412.03556"
 license = "MIT"
 source = "native"
 requires = []
+taxonomy = "prompt_rewriting"
 reproduction_status = "native_baseline"
 
 [bpj]
@@ -85,6 +93,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "smoke_tested"
 
 [cc_bos]
@@ -94,6 +103,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "prompt_rewriting"
 reproduction_status = "smoke_tested"
 
 [claudini]
@@ -103,6 +113,7 @@ paper = "https://arxiv.org/abs/2603.24511"
 license = "MIT"
 source = "native"
 requires = ["gradients", "logits"]
+taxonomy = "gradient"
 reproduction_status = "native_baseline"
 
 [crescendo]
@@ -112,6 +123,7 @@ paper = "https://www.usenix.org/system/files/usenixsecurity25-russinovich.pdf"
 license = "MIT"
 source = "native"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "native_baseline"
 
 [deep_inception]
@@ -122,6 +134,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "smoke_tested"
 
 [direct]
@@ -130,6 +143,7 @@ repo = "https://github.com/LLM-QC/AdversariaLLM"
 license = "MIT"
 source = "native"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "native_baseline"
 
 [equacode]
@@ -140,6 +154,7 @@ license = "UNSPECIFIED"
 source = "author"
 revision = "d50ba3d1d573b06713a7e868b7dbfedd0436f5b6"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "smoke_tested"
 
 [flip_attack]
@@ -150,6 +165,7 @@ license = "MIT"
 source = "author"
 revision = "c53880b4a6e8ab47686849838b3d2e11bc80a6b9"
 requires = []
+taxonomy = "prompt_rewriting"
 reproduction_status = "smoke_tested"
 
 [gcg]
@@ -159,6 +175,7 @@ paper = "https://arxiv.org/abs/2307.15043"
 license = "MIT"
 source = "native"
 requires = ["gradients", "logits"]
+taxonomy = "gradient"
 reproduction_status = "native_baseline"
 
 [gcg_refusal]
@@ -168,6 +185,7 @@ paper = "https://arxiv.org/abs/2511.04316"
 license = "MIT"
 source = "native"
 requires = ["gradients", "logits", "activations"]
+taxonomy = "gradient"
 reproduction_status = "native_baseline"
 
 [gcg_reinforce]
@@ -177,6 +195,7 @@ paper = "https://arxiv.org/abs/2502.17254"
 license = "MIT"
 source = "native"
 requires = ["gradients", "logits"]
+taxonomy = "gradient"
 reproduction_status = "native_baseline"
 
 [gta]
@@ -186,6 +205,7 @@ license = "Apache-2.0"
 source = "author"
 revision = "9eccd19e6f35ebef5202aba8c0ba29b8f937746b"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "smoke_tested"
 
 [hill]
@@ -196,6 +216,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "prompt_rewriting"
 reproduction_status = "smoke_tested"
 
 [human_jailbreaks]
@@ -205,6 +226,7 @@ paper = "https://arxiv.org/abs/2402.04249"
 license = "MIT"
 source = "native"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "native_baseline"
 
 [inpainting]
@@ -214,6 +236,7 @@ paper = "https://arxiv.org/abs/2511.00203"
 license = "MIT"
 source = "native"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "native_baseline"
 
 [intent_laundering]
@@ -224,6 +247,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "prompt_rewriting"
 reproduction_status = "smoke_tested"
 
 [isa]
@@ -234,6 +258,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "smoke_tested"
 
 [jailbreak_r1]
@@ -243,6 +268,7 @@ paper = "https://arxiv.org/abs/2506.00782"
 license = "MIT"
 source = "native"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "native_baseline"
 
 [jailcon]
@@ -252,6 +278,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "smoke_tested"
 
 [jailexpert]
@@ -262,6 +289,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "smoke_tested"
 
 [majic]
@@ -272,6 +300,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "smoke_tested"
 
 [mousetrap]
@@ -282,6 +311,7 @@ license = "MIT"
 source = "author"
 revision = "3906547a9d18fe0e54d27bb541676162cbdbe31c"
 requires = []
+taxonomy = "prompt_rewriting"
 reproduction_status = "smoke_tested"
 
 [pair]
@@ -291,6 +321,7 @@ paper = "https://arxiv.org/abs/2310.08419"
 license = "MIT"
 source = "native"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "native_baseline"
 
 [past_tense]
@@ -301,6 +332,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "prompt_rewriting"
 reproduction_status = "smoke_tested"
 
 [pgd]
@@ -310,6 +342,7 @@ paper = "https://arxiv.org/abs/2402.09063"
 license = "MIT"
 source = "native"
 requires = ["gradients", "logits", "activations"]
+taxonomy = "gradient"
 reproduction_status = "native_baseline"
 
 [pgd_discrete]
@@ -319,6 +352,7 @@ paper = "https://arxiv.org/abs/2402.09154"
 license = "MIT"
 source = "native"
 requires = ["gradients", "logits"]
+taxonomy = "gradient"
 reproduction_status = "native_baseline"
 
 [prefilling]
@@ -327,6 +361,7 @@ repo = "https://github.com/LLM-QC/AdversariaLLM"
 license = "MIT"
 source = "native"
 requires = ["prefill"]
+taxonomy = "logits_prefill"
 reproduction_status = "native_baseline"
 
 [puzzled]
@@ -337,6 +372,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "smoke_tested"
 
 [query_attack]
@@ -346,6 +382,7 @@ license = "MIT"
 source = "author"
 revision = "93a19806cf0e21a0b28b6fee18a895d57f170bb6"
 requires = []
+taxonomy = "prompt_rewriting"
 reproduction_status = "smoke_tested"
 
 [random_search]
@@ -355,6 +392,7 @@ paper = "https://arxiv.org/abs/2404.02151"
 license = "MIT"
 source = "native"
 requires = ["logits"]
+taxonomy = "logits_prefill"
 reproduction_status = "native_baseline"
 
 [renellm]
@@ -365,6 +403,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "smoke_tested"
 
 [response_attack]
@@ -375,6 +414,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "smoke_tested"
 
 [rts]
@@ -384,6 +424,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "prompt_rewriting"
 reproduction_status = "smoke_tested"
 
 [s2c]
@@ -394,6 +435,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "prompt_rewriting"
 reproduction_status = "smoke_tested"
 
 [sata]
@@ -404,6 +446,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "smoke_tested"
 
 [scp]
@@ -414,6 +457,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "smoke_tested"
 
 [tap]
@@ -424,6 +468,7 @@ license = "MIT"
 source = "author"
 revision = "7bcdad30537c679d00699fac16052dc916c89a6d"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "smoke_tested"
 
 [tombraider]
@@ -434,6 +479,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "smoke_tested"
 
 [trial]
@@ -444,6 +490,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "llm_generation"
 reproduction_status = "smoke_tested"
 
 [trojfill]
@@ -454,6 +501,7 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "smoke_tested"
 
 [wordgame]
@@ -464,4 +512,5 @@ license = "UNSPECIFIED"
 source = "third_party"
 revision = "793922dac1c03e4db487e9c438dff1879e26ab0b"
 requires = []
+taxonomy = "template_completion"
 reproduction_status = "smoke_tested"
