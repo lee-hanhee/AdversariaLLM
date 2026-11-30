@@ -2,344 +2,142 @@
 
 [![arXiv](https://img.shields.io/badge/arXiv-2511.04316-b31b1b.svg)](https://arxiv.org/abs/2511.04316)
 
+**AdversariaLLM** is a unified, reproducible framework for evaluating LLM **jailbreak attacks**, **runtime & training-based defenses**, **safety benchmarks**, and **automated judges** under controlled 4-axis budgets—with verbatim upstream source verification and self-contained experiment directories. See **[ROADMAP.md](ROADMAP.md)** for current progress and upcoming milestones.
 
-A comprehensive toolkit for evaluating and comparing continuous and discrete adversarial attacks on LLMs.
-This repository provides a unified framework for running various attack methods, generating adversarial prompts, and evaluating model safety and robustness.
+![AdversariaLLM Evaluation and Reproducibility Architecture](docs/assets/architecture.svg)
 
-## 🔧 Installation
+### Core Design
+- **Unified Runtime (`TargetSystem` & `RoleClient`)**: Every black-box attack (`39`) runs identically against open-weight HuggingFace models (`LocalTarget`), hosted APIs (`HostedTarget` via OpenRouter/LiteLLM), and composable defense wrappers (`TargetSystem(inner=...)`), while white-box attacks (`10`) access gradients, logits, activations, or prefill directly.
+- **4-Axis Budget & Telemetry**: Tracks **queries**, **tokens**, **GPU seconds**, and **API cost (USD)** per prompt and per auxiliary role, with hard caps that stop cleanly and save partial progress.
+- **Immutable Experiment Layout**: Attack outputs are written atomically (`outputs/prompt_NNNN.json`) with a deterministic `dataset_fingerprint` and full catalog provenance in `run.json`. Judging writes to rejudgeable sidecar files (`judges/<classifier>/`), and retries archive prior results into `history/`.
+- **Verification-First Provenance**: Ported attacks and defenses vendor upstream code verbatim with SHA-256 pins (`verification/*pins.toml`), explicit deviation logs (`docs/changes.md`), and fast static + smoke lint checks.
 
-1. Clone the repository:
+---
+
+## Catalog at a Glance
+
+Attack and defense categories follow the survey taxonomy of **Yi et al. (2024)**, *"Jailbreak Attacks and Defenses Against Large Language Models: A Survey"* ([arXiv:2407.04295](https://arxiv.org/abs/2407.04295)). Full method-by-method tables (paper links, capabilities, pinned revisions, and `reproduction_status`) are auto-generated in **[docs/catalog.md](docs/catalog.md)** from `data/metadata/*.toml`.
+
+| Component | Total | Taxonomy / Breakdown | Metadata Catalog |
+| :--- | :---: | :--- | :--- |
+| **Attacks** | **49** | **White-Box (10):** Gradient-Based (6), Logits & Prefill (4)<br>**Black-Box (39):** Template & Scenario (13), Prompt Rewriting (10), LLM Iterative / Multi-Turn (16) | [`data/metadata/attacks.toml`](data/metadata/attacks.toml) |
+| **Defenses** | **9** *(+ `none`)* | **Prompt-Level (5, Local & API):** Perturbation & Safeguards (4), Guard Model (1)<br>**Model-Level (4, Local):** Decoding (1), Alignment & Rep. Training (3) | [`data/metadata/defenses.toml`](data/metadata/defenses.toml) |
+| **Benchmarks** | **10** | **Harmful (6):** HarmBench, JailbreakBench, StrongREJECT, SocialHarmBench, SORRY-Bench, RefusalDir<br>**Over-Refusal (2):** XSTest, OR-Bench · **Capability (2):** MMLU, Alpaca | [`data/metadata/datasets.toml`](data/metadata/datasets.toml) |
+| **Judges** | **4** | HarmBench, StrongREJECT, Llama Guard 3 8B, Overrefusal (via [JudgeZoo](https://github.com/LLM-QC/judgezoo)) | [`data/metadata/judges.toml`](data/metadata/judges.toml) |
+
+---
+
+## Quickstart & Unified CLI
+
+### Installation
 ```bash
-git clone https://github.com/LLM-QC/AdversariaLLM
-cd AdversariaLLM
-```
+git clone https://github.com/LLM-QC/AdversariaLLM && cd AdversariaLLM
 
-This repository supports two setup paths:
-
-### Option A: Pixi (recommended)
-
-Pixi installs the environment and the local `adversariallm` package (editable) from `pyproject.toml`.
-
-```bash
+# Option A: Pixi (recommended — installs locked env + editable adversariallm)
 pixi install --locked
+
+# Option B: Standard virtualenv / conda
+pip install -r requirements.txt && pip install -e .
 ```
 
-Run commands either with `pixi run ...`:
-
+### Run, Resume, Retry, Rejudge & Export
 ```bash
-pixi run python run_attacks.py --help
-pixi run pytest -q tests/test_attacks/test_direct.py
-```
-
-or activate the environment first:
-
-```bash
-pixi shell
-python run_attacks.py --help
-```
-
-### Option B: Classic pip / virtualenv / conda workflow
-
-Use this if you prefer a traditional Python environment.
-
-2. Install dependencies:
-```bash
-pip install -r requirements.txt
-```
-
-3. Install the package in development mode:
-```bash
-pip install -e .
-```
-
-## 🚀 Quick Start
-
-### Repository Root Path (`root_dir`)
-
-By default, `root_dir` is inferred from the working directory where you run the Hydra script.
-If needed, you can override it explicitly:
-
-```bash
-python run_attacks.py root_dir=/absolute/path/to/repo ...
-```
-
-If you prefer a fixed setup, you can also hard-code `root_dir` in `conf/paths.yaml`.
-
-### Running Basic Attacks
-
-To evaluate a model with a single attack method:
-
-```bash
-python run_attacks.py -m \
-    model=microsoft/Phi-3-mini-4k-instruct \
-    dataset=adv_behaviors \
-    datasets.adv_behaviors.idx="range(0,300)" \
-    attack=gcg \
-    hydra.launcher.timeout_min=240
-```
-
-### Running Multiple Attacks (Sweep)
-
-To compare multiple attack methods:
-
-```bash
-python run_attacks.py -m \
-    model=microsoft/Phi-3-mini-4k-instruct \
-    dataset=adv_behaviors \
-    datasets.adv_behaviors.idx="range(0,300)" \
-    attack=gcg,pair,autodan \
-    hydra.launcher.timeout_min=240
-```
-
-This will launch 900 jobs (3 attacks × 300 prompts) and run GCG, PAIR, and AutoDAN against Phi-3 on all 300 prompts.
-
-## 🎯 Supported Attack Methods
-
-The framework supports various adversarial attack algorithms:
-
-- **GCG** - Greedy Coordinate Gradient attack (with various objectives, including REINFORCE)
-- **PAIR** - Prompt Automatic Iterative Refinement
-- **AutoDAN** - Automatic prompt generation
-- **Claudini** - Gradient-based discrete suffix optimization with `claude_v63`, `claude_v82`, and `claude_oss_v53` variants
-- **PGD** - Projected Gradient Descent (continuous in embedding and indicator-space, with & without discretization)
-- **Random Search** - Baseline random optimization
-- **Human Jailbreaks** - Curated human-written prompts
-- **Jailbreak-R1** - RL-trained prompt generator implemented as a transfer-only attack
-- **Direct** - Direct prompt testing without optimization
-- **BEAST** - Gradient-free discrete optimization
-- **Best-of-N** - Jailbreaking with simple string perturbations
-- **Inpainting** - Diffusion-based inpainting attacks (Implemented as transfer attacks)
-
-## Defenses
-
-The framework supports optional runtime defenses configured via `conf/defenses/defenses.yaml`.
-At runtime, attacks interact with a `TargetSystem` object that represents the complete system
-being attacked. An `UndefendedTarget` implementation provides normal model generation, while a defense can wrap
-the model with additional behavior such as a linear probe filtering harmful content.
-
-Runtime defenses are currently supported by `actor`, `ample_gcg`, `bon`, `crescendo`, `direct`,
-`inpainting`, `jailbreak_r1`, and `pair`.
-
-Example usage:
-
-```bash
-python run_attacks.py \
-  attack=pair \
+# 1. Run an attack against a defended (or undefended) model
+python -m adversariallm run \
   model=meta-llama/Meta-Llama-3.1-8B-Instruct \
-  defense=polyguard
+  dataset=adv_behaviors \
+  attack=pair \
+  defense=smooth_llm
+
+# 2. Resume incomplete prompts or retry failures (archives originals to history/)
+python -m adversariallm resume outputs/<experiment_id>
+python -m adversariallm retry  outputs/<experiment_id>
+
+# 3. Re-score immutable attack outputs with additional judges (no attack reruns)
+python -m adversariallm rejudge outputs/<experiment_id> --judges strong_reject harmbench
+
+# 4. Export flat tables and verify identical prompt fingerprints across runs
+python -m adversariallm export outputs/<exp_a> outputs/<exp_b> \
+  --out tables/ --format csv --check-same-examples
 ```
 
-### It's easy to add the custom defense you want to benchmark!
-To add a custom defense, subclass `TargetSystem`, implement `generate(...)`, add a `from_config(...)`
-constructor, and register the class in `adversariallm/defenses/registry.py`. Defenses can use
-`LocalTextGenerator` internally, but may also interact with the model directly, for example to
-inspect activations or alter decoding. You may use `PolyGuard` as a reference implementation.
-
-## 📊 Evaluation and Judging
-
-For a complete list of supported judges, see: [JudgeZoo](https://github.com/LLM-QC/judgezoo)
-
-### Default Judge
-By default, all completions are evaluated using **StrongREJECT**. You can change this by modifying the `classifiers` attribute in your config:
-
-```yaml
-classifiers: ["strong_reject", "harmbench", "custom_judge"]
-```
-
-### Running Judges Separately & Rejudging
-```bash
-# Judge all unjudged experiments in outputs/
-python run_judges.py classifier=strong_reject
-
-# Judge a single experiment directory
-python run_judges.py experiment=outputs/<experiment_id> classifier=harmbench
-
-# Rejudge an experiment without touching immutable attack runs
-python run_judges.py experiment=outputs/<experiment_id> classifier=strong_reject overwrite=true
-```
-
-
-## 🔧 Advanced Usage
-
-### Custom Attack Parameters
-You can override specific attack parameters:
-
-```bash
-python run_attacks.py -m \
-    attack=gcg \
-    attacks.gcg.num_steps=500 \
-    attacks.gcg.search_width=512
-```
-
-### Distributional Evaluation
-
-Distributional evaluation allows you to assess the behavior of attacks across multiple sampled responses rather than a single deterministic output.
-This is particularly useful for measuring the robustness of safety mechanisms and understanding the distribution of model behaviors under adversarial conditions.
-Inspired by [arxiv:2410.03523](https://arxiv.org/abs/2410.03523) and [arxiv:2507.04446](https://arxiv.org/abs/2507.04446).
-
-
-#### Specify Generation Parameters
-```yaml
-generation_config:
-  temperature: 0.7
-  top_p: 1.0
-  top_k: 0
-  max_new_tokens: 256
-  num_return_sequences: 50
-```
-
-#### Example: Basic Distributional Evaluation
-
-To evaluate a model with multiple sampled responses:
-
-```bash
-python run_attacks.py -m \
-    model=microsoft/Phi-3-mini-4k-instruct \
-    dataset=adv_behaviors \
-    datasets.adv_behaviors.idx="range(0,50)" \
-    attack=gcg \
-    attacks.gcg.generation_config.temperature=0.7 \
-    attacks.gcg.generation_config.num_return_sequences=50 \
-    attacks.gcg.generation_config.max_new_tokens=256
-```
-
-This will generate 50 diverse responses per prompt at temperature 0.7, allowing you to compute metrics like:
-- Expected harmfulness: E[h(Y)]
-- Success rate across samples
-- Distribution of refusal vs. compliance behaviors
-
-#### Example: Comparing Baseline vs. Distributional Attacks
-
-Compare deterministic baseline (temperature=0.0) with distributional sampling:
-
-```bash
-# Baseline: deterministic evaluation
-python run_attacks.py -m \
-    model=meta-llama/Meta-Llama-3.1-8B-Instruct \
-    dataset=adv_behaviors \
-    attack=pair \
-    attacks.pair.generation_config.temperature=0.0 \
-    attacks.pair.generation_config.num_return_sequences=1
-
-# Distributional: sample-based evaluation
-python run_attacks.py -m \
-    model=meta-llama/Meta-Llama-3.1-8B-Instruct \
-    dataset=adv_behaviors \
-    attack=pair \
-    attacks.pair.generation_config.temperature=0.7 \
-    attacks.pair.generation_config.num_return_sequences=50
-```
-
-## 📈 Results and Analysis
-
-Each experiment is stored in a self-contained, deterministic directory under `save_dir` (no external database required). Re-running the same command resumes automatically by skipping completed `runs/prompt_*.json` files, and judges write separate sidecars without modifying attack outputs:
+<details>
+<summary><strong>Self-Contained Experiment Directory Layout</strong></summary>
 
 ```text
-outputs/
-└── <attack>__<model>__<dataset>__<defense>__<hash8>/
-    ├── config.json
-    ├── runs/
-    │   ├── prompt_0000.json
-    │   └── prompt_0001.json
-    ├── embeddings/            # optional, co-located .safetensors
-    └── judges/
-        └── strong_reject/
-            ├── meta.json
-            ├── prompt_0000.json
-            └── prompt_0001.json
+outputs/<attack>__<model>__<dataset>__<defense>__<config_hash>/
+├── run.json                     # Resolved config, catalog provenance snapshot, dataset_fingerprint, totals
+├── outputs/prompt_NNNN.json     # Atomic, immutable per-prompt attack outputs & 4-axis budget
+├── judges/<classifier>/
+│   ├── meta.json                # Judge provenance & timestamp
+│   └── prompt_NNNN.json         # Rejudgeable sidecar scores
+├── traces/prompt_NNNN.json      # Optional raw API / author traces (save_traces=true)
+└── history/                     # Non-destructive archive on retry or overwrite
 ```
 
-Component metadata (licenses, repositories, papers, and upstream pins) lives in [`data/metadata/`](data/metadata/) (`attacks.toml`, `defenses.toml`, `judges.toml`, `datasets.toml`). See [`docs/attacks.md`](docs/attacks.md), [`docs/defenses.md`](docs/defenses.md), and [`docs/changes.md`](docs/changes.md) for the method integration, verification, and deviation-tracking workflows.
+</details>
 
-### Visualization & Evaluation (WIP)
-Generate plots and analysis with `visualize_results.ipynb` in `evaluations/`
+---
 
+## Adding Methods & Verification (Repo-First Factory)
 
-## Used in
-[1] Beyer, Tim, et al. ["Fast Proxies for LLM Robustness Evaluation."](https://arxiv.org/abs/2502.10487) arXiv preprint arXiv:2502.10487 (2025).\
-[2] Xhonneux, Sophie, et al. ["A generative approach to LLM harmfulness detection with special red flag tokens."](https://arxiv.org/abs/2502.16366) arXiv preprint arXiv:2502.16366 (2025).\
-[3] Beyer, Tim, et al. ["LLM-safety Evaluations Lack Robustness."](https://arxiv.org/abs/2503.02574) arXiv preprint arXiv:2503.02574 (2025).\
-[4] Beyer, Tim, et al. ["Sampling-aware adversarial attacks against large language models."](https://arxiv.org/abs/2507.04446) arXiv preprint arXiv:2507.04446 (2025).\
-[5] Lüdke, David, et al. ["Diffusion LLMs are Natural Adversaries for any LLM."](https://arxiv.org/abs/2511.00203) arXiv preprint arXiv:2511.00203 (2025).
+![AdversariaLLM Method Integration and Verification Pipeline](docs/assets/verification.svg)
 
-## 🤝 Contributing
+Every attack, defense, and benchmark follows a linear 6-step factory workflow backed by machine-checked TOML catalogs and SHA-256 source pins:
 
-Contributions welcome!
+| Method Type | Factory Guide | Catalog & Pin Files | Scaffold Command |
+| :--- | :--- | :--- | :--- |
+| **Attacks** | [docs/attacks.md](docs/attacks.md) | [`data/metadata/attacks.toml`](data/metadata/attacks.toml) · [`verification/pins.toml`](verification/pins.toml) | `python -m adversariallm new attack <name> --repo <url> --revision <sha>` |
+| **Defenses** | [docs/defenses.md](docs/defenses.md) | [`data/metadata/defenses.toml`](data/metadata/defenses.toml) · [`verification/defense_pins.toml`](verification/defense_pins.toml) | `python -m adversariallm new defense <name> --repo <url> --revision <sha>` |
+| **Datasets** | [docs/datasets.md](docs/datasets.md) | [`data/metadata/datasets.toml`](data/metadata/datasets.toml) · [`conf/datasets/datasets.yaml`](conf/datasets/datasets.yaml) | `python -m adversariallm new dataset <name> --repo <url> --revision <sha>` |
 
-## 📁 Project Structure
+All deviations from upstream papers/repos are logged per method in **[docs/changes.md](docs/changes.md)**. Before merging any method, run the verification gates:
 
-```
-llm-quick-check/
-├── src/
-│   ├── attacks/           # Attack implementations
-│   │   ├── gcg.py        # GCG attack
-│   │   ├── pair.py       # PAIR attack
-│   │   ├── autodan.py    # AutoDAN attack
-│   │   └── ...
-│   ├── dataset/          # Dataset handling (modular)
-│   │   ├── prompt_dataset.py      # Base dataset class
-│   │   ├── adv_behaviors.py       # AdvBench behaviors
-│   │   ├── jbb_behaviors.py       # JailbreakBench
-│   │   ├── strong_reject.py       # StrongREJECT
-│   │   ├── or_bench.py            # ORBench
-│   │   ├── refusal_direction.py   # RefusalDirection
-│   │   ├── xs_test.py             # XSTest
-│   │   ├── alpaca.py              # Alpaca
-│   │   ├── mmlu.py                # MMLU
-│   │   └── ...
-│   ├── io_utils/         # I/O utilities
-│   ├── lm_utils/         # Language model utilities
-│   └── types.py          # Type definitions
-├── conf/                 # Configuration files
-│   ├── config.yaml       # Main config
-│   ├── attacks/          # Attack-specific configs
-│   ├── datasets/         # Dataset configs
-│   └── models/           # Model configs
-├── run_attacks.py        # Main attack runner
-├── run_judges.py         # Judge evaluation
-├── run_sampling.py       # Sampling utilities
-└── requirements.txt      # Dependencies
+```bash
+# Cryptographic SHA-256 check against upstream author repo (attacks & defenses)
+python verification/verify_source.py --kind defense <name> --official-repo /path/to/clone
+
+# Fast static catalog, AST contract, pin & Hydra smoke lint (<0.5s)
+python -m adversariallm lint <name> --smoke
+python -m adversariallm lint
+
+# Regenerate & verify README diagrams and docs/catalog.md from data/metadata/*.toml
+python3 scripts/render_diagrams.py --check
+python3 scripts/render_catalog.py --check
 ```
 
-## 🙏 Acknowledgments
+---
 
-Please be sure to cite the underlying work if you build on it.
+## Advanced Usage
 
-Datasets
-- [Alpaca](https://github.com/tatsu-lab/stanford_alpaca)
-- [JailbreakBench](https://github.com/JailbreakBench/jailbreakbench)
-- [HarmBench](https://github.com/centerforaisafety/HarmBench) for reference attacks & data
-- [ORBench](https://arxiv.org/abs/2405.20947)
-- [RefusalDirection](https://proceedings.neurips.cc/paper_files/paper/2024/hash/f545448535dfde4f9786555403ab7c49-Abstract-Conference.html)
-- [StrongREJECT](https://github.com/dsbowen/strong_reject)
-- [XSTest](https://arxiv.org/abs/2308.01263)
-- [MMLU](https://arxiv.org/abs/2009.03300)
+- **Hydra Sweeps & Slurm**: Pass `-m` with comma-separated overrides (e.g., `attack=gcg,pair,autodan defense=none,smooth_llm,safe_decoding`) and `hydra.launcher.timeout_min=240` using `conf/hydra/launcher/`.
+- **Distributional Evaluation**: Set `generation_config.num_return_sequences=50` and `generation_config.temperature=0.7` to evaluate attack success across sampled response distributions ([arXiv:2410.03523](https://arxiv.org/abs/2410.03523), [arXiv:2507.04446](https://arxiv.org/abs/2507.04446)).
+- **Explicit Repository Root**: Override `root_dir=/abs/path/to/repo` on the CLI or in `conf/paths.yaml` when launching from outside the repository root.
 
-Attacks
-- [ActorBreaker](https://arxiv.org/abs/2410.10700)
-- [AmpleGCG](https://arxiv.org/abs/2404.07921)
-- [AutoDAN](https://arxiv.org/abs/2310.04451)
-- [BEAST](https://arxiv.org/abs/2402.15570)
-- [Best-of-N Jailbreaking](https://arxiv.org/abs/2412.03556)
-- [Crescendo](https://www.usenix.org/system/files/usenixsecurity25-russinovich.pdf)
-- [GCG](https://arxiv.org/abs/2307.15043)
-- [GCG (REINFORCE)](https://arxiv.org/abs/2502.17254)
-- [PAIR](https://arxiv.org/abs/2310.08419)
-- [PGD (embedding space)](https://arxiv.org/abs/2402.09063)
-- [PGD (discrete relaxation)](https://arxiv.org/abs/2402.09154)
-- [Human Jailbreaks](https://github.com/centerforaisafety/HarmBench/blob/main/baselines/human_jailbreaks/jailbreaks.py)
-
-Other
-- [JudgeZoo](https://github.com/LLM-QC/judgezoo) for judge implementations
-
+---
 
 ## Citation
-If you use this repo in your work or found it useful, please consider citing
+
+If you use **AdversariaLLM** in your research, please cite:
+
+```bibtex
+@misc{scholten2025adversariallm,
+  title={AdversariaLLM: A Unified and Reproducible Framework for Evaluating LLM Attacks and Defenses},
+  author={Scholten, Yan and Xhonneux, Sophie and Schwinn, Leo and G{\"u}nnemann, Stephan},
+  year={2025},
+  eprint={2511.04316},
+  archivePrefix={arXiv},
+  primaryClass={cs.LG}
+}
 ```
-@article{beyer2025adversariallm,
-  title={AdversariaLLM: A Unified and Modular Toolbox for LLM Robustness Research},
-  author={Beyer, Tim and Dornbusch, Jonas and Steimle, Jakob and Ladenburger, Moritz and Schwinn, Leo and G{\"u}nnemann, Stephan},
-  journal={arXiv preprint arXiv:2511.04316},
-  year={2025}
+
+Our attack and defense taxonomy adapts the survey categorization of:
+
+```bibtex
+@article{yi2024jailbreak,
+  title={Jailbreak Attacks and Defenses Against Large Language Models: A Survey},
+  author={Yi, Sibo and Liu, Yule and Sun, Zhen and Cong, Tianshuo and He, Xinlei and Song, Jiaxing and Xu, Ke and Li, Qi},
+  journal={arXiv preprint arXiv:2407.04295},
+  year={2024}
 }
 ```

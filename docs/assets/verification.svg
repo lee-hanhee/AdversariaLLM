@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 205" width="960" height="205" role="img" aria-label="AdversariaLLM Method Integration and Verification Pipeline">
+<defs>
+  <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+    <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+  </filter>
+  <marker id="arrSlate" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#64748B"/></marker>
+</defs>
+<rect x="0" y="0" width="960" height="205" rx="14" fill="#FFFFFF"/>
+<text x="22.0" y="32.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#0F172A" text-anchor="start">Repo-First Method Factory &amp; Verification Pipeline</text>
+<text x="938.0" y="32.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#64748B" text-anchor="end">Enforced across 49 attacks · 9 defenses · 10 benchmarks</text>
+<rect x="20" y="50" width="168" height="126" rx="12" fill="#F8FAFC" stroke="#C7D2FE" stroke-width="1.4" filter="url(#cardShadow)"/>
+<rect x="20" y="50" width="168" height="44" rx="12" fill="#EEF2FF"/>
+<rect x="20" y="82" width="168" height="12" fill="#EEF2FF"/>
+<g transform="translate(31.0,61.0) scale(0.860)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5z" fill="#C7D2FE" stroke="#4F46E5"/><path d="M8 7h8M8 11h6" fill="none" stroke="#4F46E5"/></g>
+<text x="57.0" y="77.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">1. Upstream Source</text>
+<text x="104.0" y="126.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="500" fill="#334155" text-anchor="middle">Paper + author repo</text>
+<text x="104.0" y="144.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">or HuggingFace dataset</text>
+<line x1="190" y1="113.0" x2="205" y2="113.0" stroke="#64748B" stroke-width="1.8" marker-end="url(#arrSlate)"/>
+<rect x="208" y="50" width="168" height="126" rx="12" fill="#F8FAFC" stroke="#BAE6FD" stroke-width="1.4" filter="url(#cardShadow)"/>
+<rect x="208" y="50" width="168" height="44" rx="12" fill="#F0F9FF"/>
+<rect x="208" y="82" width="168" height="12" fill="#F0F9FF"/>
+<g transform="translate(219.0,61.0) scale(0.860)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z" fill="#BAE6FD" stroke="#0284C7"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" fill="#0284C7" stroke="none"/></g>
+<text x="245.0" y="77.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">2. Instant Scaffold</text>
+<text x="292.0" y="126.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="500" fill="#334155" text-anchor="middle">Uniform adapter, tests,</text>
+<text x="292.0" y="144.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">defaults &amp; catalog stub</text>
+<line x1="378" y1="113.0" x2="393" y2="113.0" stroke="#64748B" stroke-width="1.8" marker-end="url(#arrSlate)"/>
+<rect x="396" y="50" width="168" height="126" rx="12" fill="#F8FAFC" stroke="#DDD6FE" stroke-width="1.4" filter="url(#cardShadow)"/>
+<rect x="396" y="50" width="168" height="44" rx="12" fill="#F5F3FF"/>
+<rect x="396" y="82" width="168" height="12" fill="#F5F3FF"/>
+<g transform="translate(407.0,61.0) scale(0.860)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" fill="#DDD6FE" stroke="none"/><path d="M7.5 11.5a4.5 4.5 0 0 1 9 0c0 3.2-.6 5.5-1.5 7.5" fill="none" stroke="#7C3AED"/><path d="M10 11.5a2 2 0 0 1 4 0c0 2.5-.5 4.8-1.2 6.8" fill="none" stroke="#7C3AED"/><path d="M6.2 15.2c.6-1.2.8-2.4.8-3.7a5 5 0 0 1 10 0" fill="none" stroke="#7C3AED"/></g>
+<text x="433.0" y="77.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">3. Source Pinning</text>
+<text x="480.0" y="126.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="500" fill="#334155" text-anchor="middle">Verbatim SHA-256 hashes</text>
+<text x="480.0" y="144.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">&amp; explicit change log</text>
+<line x1="566" y1="113.0" x2="581" y2="113.0" stroke="#64748B" stroke-width="1.8" marker-end="url(#arrSlate)"/>
+<rect x="584" y="50" width="168" height="126" rx="12" fill="#F8FAFC" stroke="#A7F3D0" stroke-width="1.4" filter="url(#cardShadow)"/>
+<rect x="584" y="50" width="168" height="44" rx="12" fill="#ECFDF5"/>
+<rect x="584" y="82" width="168" height="12" fill="#ECFDF5"/>
+<g transform="translate(595.0,61.0) scale(0.860)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" fill="#A7F3D0" stroke="#059669"/><path d="M9 12.2l2 2 4.2-4.4" fill="none" stroke="#059669"/></g>
+<text x="621.0" y="77.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">4. Automated Gates</text>
+<text x="668.0" y="126.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="500" fill="#334155" text-anchor="middle">Source integrity, &lt;0.5s</text>
+<text x="668.0" y="144.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">static lint &amp; offline tests</text>
+<line x1="754" y1="113.0" x2="769" y2="113.0" stroke="#64748B" stroke-width="1.8" marker-end="url(#arrSlate)"/>
+<rect x="772" y="50" width="168" height="126" rx="12" fill="#F8FAFC" stroke="#FDE68A" stroke-width="1.4" filter="url(#cardShadow)"/>
+<rect x="772" y="50" width="168" height="44" rx="12" fill="#FFFBEB"/>
+<rect x="772" y="82" width="168" height="12" fill="#FFFBEB"/>
+<g transform="translate(783.0,61.0) scale(0.860)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12,3 21,8 12,13 3,8" fill="#FDE68A" stroke="#D97706"/><polyline points="3,12.5 12,17.5 21,12.5" fill="none" stroke="#D97706"/><polyline points="3,16.5 12,21.5 21,16.5" fill="none" stroke="#D97706"/></g>
+<text x="809.0" y="77.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">5. Live Catalog</text>
+<text x="856.0" y="126.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="500" fill="#334155" text-anchor="middle">Taxonomy, provenance &amp;</text>
+<text x="856.0" y="144.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">reproduction status</text>
+<text x="480.0" y="193.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="500" fill="#64748B" text-anchor="middle">Every integrated method is traceable to an exact upstream commit, documented deviations, and reproducible offline tests</text>
+</svg>
