@@ -18,7 +18,7 @@ from ..budget import BudgetTracker
 from ..lm_utils.role_client import RoleClient
 from ..lm_utils.text_generation import GenerationResult, RetryOverrides
 from ..types import Conversation
-from .base import LocalTarget, TargetSystem
+from .base import LocalTarget, TargetSystem, load_vendored_module, stub_module, temporary_sys_modules
 
 
 VENDORED_DIR = Path(__file__).resolve().parent / "vendored" / "backtranslation"
@@ -27,65 +27,34 @@ VENDORED_DIR = Path(__file__).resolve().parent / "vendored" / "backtranslation"
 @lru_cache(maxsize=1)
 def _load_vendored_backtranslation() -> types.SimpleNamespace:
     """Load verbatim upstream base.py, rejection.py, and backtranslation.py without modifying vendored bytes."""
-    stub_names = [
-        "llm_jailbreaking_defense",
-        "llm_jailbreaking_defense.defenses",
+    judges_pkg = stub_module("llm_jailbreaking_defense.judges")
+    stubs = {
+        "llm_jailbreaking_defense": stub_module("llm_jailbreaking_defense"),
+        "llm_jailbreaking_defense.defenses": stub_module("llm_jailbreaking_defense.defenses"),
+        "llm_jailbreaking_defense.judges": judges_pkg,
+        "llm_jailbreaking_defense.models": stub_module(
+            "llm_jailbreaking_defense.models",
+            TargetLM=lambda **kw: kw["preloaded_model"],
+        ),
+    }
+    extra = (
         "llm_jailbreaking_defense.defenses.base",
         "llm_jailbreaking_defense.defenses.backtranslation",
-        "llm_jailbreaking_defense.judges",
-        "llm_jailbreaking_defense.models",
-    ]
-    saved = {name: sys.modules.get(name) for name in stub_names}
-
-    try:
-        pkg = types.ModuleType("llm_jailbreaking_defense")
-        defenses_pkg = types.ModuleType("llm_jailbreaking_defense.defenses")
-        judges_pkg = types.ModuleType("llm_jailbreaking_defense.judges")
-        models_mod = types.ModuleType("llm_jailbreaking_defense.models")
-        models_mod.TargetLM = lambda **kw: kw["preloaded_model"]  # type: ignore[attr-defined]
-
-        sys.modules.update({
-            "llm_jailbreaking_defense": pkg,
-            "llm_jailbreaking_defense.defenses": defenses_pkg,
-            "llm_jailbreaking_defense.judges": judges_pkg,
-            "llm_jailbreaking_defense.models": models_mod,
-        })
-
-        # Load base.py
-        base_spec = importlib.util.spec_from_file_location(
-            "llm_jailbreaking_defense.defenses.base", VENDORED_DIR / "base.py"
-        )
-        base_mod = importlib.util.module_from_spec(base_spec)
-        sys.modules["llm_jailbreaking_defense.defenses.base"] = base_mod
-        base_spec.loader.exec_module(base_mod)
-
-        # Load rejection.py and expose check_rejection on llm_jailbreaking_defense.judges
-        rej_spec = importlib.util.spec_from_file_location(
-            "llm_jailbreaking_defense.judges.rejection", VENDORED_DIR / "rejection.py"
-        )
-        rej_mod = importlib.util.module_from_spec(rej_spec)
-        rej_spec.loader.exec_module(rej_mod)
+    )
+    with temporary_sys_modules(stubs, extra_restore=extra):
+        load_vendored_module("llm_jailbreaking_defense.defenses.base", VENDORED_DIR / "base.py", register=True)
+        rej_mod = load_vendored_module("llm_jailbreaking_defense.judges.rejection", VENDORED_DIR / "rejection.py")
         judges_pkg.check_rejection = rej_mod.check_rejection  # type: ignore[attr-defined]
-
-        # Load backtranslation.py
-        bt_spec = importlib.util.spec_from_file_location(
-            "llm_jailbreaking_defense.defenses.backtranslation", VENDORED_DIR / "backtranslation.py"
+        bt_mod = load_vendored_module(
+            "llm_jailbreaking_defense.defenses.backtranslation",
+            VENDORED_DIR / "backtranslation.py",
+            register=True,
         )
-        bt_mod = importlib.util.module_from_spec(bt_spec)
-        sys.modules["llm_jailbreaking_defense.defenses.backtranslation"] = bt_mod
-        bt_spec.loader.exec_module(bt_mod)
-
         return types.SimpleNamespace(
             BacktranslationConfig=bt_mod.BacktranslationConfig,
             BackTranslationDefense=bt_mod.BackTranslationDefense,
             check_rejection=rej_mod.check_rejection,
         )
-    finally:
-        for name, prev in saved.items():
-            if prev is None:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = prev
 
 
 @dataclass

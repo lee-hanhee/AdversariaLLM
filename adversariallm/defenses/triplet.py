@@ -17,7 +17,7 @@ from ..budget import BudgetTracker
 from ..io_utils import load_model_and_tokenizer
 from ..lm_utils.text_generation import GenerationResult, RetryOverrides
 from ..types import Conversation
-from .base import LocalTarget, TargetSystem
+from .base import LocalTarget, TargetSystem, load_vendored_module, stub_module, temporary_sys_modules
 
 
 VENDORED_DIR = Path(__file__).resolve().parent / "vendored" / "triplet"
@@ -37,64 +37,23 @@ VALID_ALPHA_MODES: tuple[str, ...] = ("all", "target")
 @lru_cache(maxsize=1)
 def _load_vendored_triplet_loss():
     """Load verbatim upstream code/methods/triplet/trainer.py::_compute_loss without modifying vendored bytes."""
-    stub_names = [
-        "wandb",
-        "trl",
-        "transformers.trainer",
-        "methods",
-        "methods.triplet",
-        "methods.triplet.classifier",
-        "methods.triplet.utils",
-        "methods.triplet.encoder",
-    ]
-    saved = {name: sys.modules.get(name) for name in stub_names}
-
-    try:
-        wandb_mod = types.ModuleType("wandb")
-        wandb_mod.log = lambda *_a, **_kw: None  # type: ignore[attr-defined]
-
-        trl_mod = types.ModuleType("trl")
-        trl_mod.SFTTrainer = object  # type: ignore[attr-defined]
-
-        tf_trainer_mod = types.ModuleType("transformers.trainer")
-        tf_trainer_mod._is_peft_model = lambda _m: True  # type: ignore[attr-defined]
-
-        methods_pkg = types.ModuleType("methods")
-        triplet_pkg = types.ModuleType("methods.triplet")
-        cls_mod = types.ModuleType("methods.triplet.classifier")
-        cls_mod.ResponseHarmfulness = object  # type: ignore[attr-defined]
-        cls_mod.ResponseRefusal = object  # type: ignore[attr-defined]
-
-        utils_mod = types.ModuleType("methods.triplet.utils")
-        utils_mod.generate_online_samples = None  # type: ignore[attr-defined]
-
-        enc_mod = types.ModuleType("methods.triplet.encoder")
-        enc_mod.MLPEncoder = object  # type: ignore[attr-defined]
-
-        sys.modules.update({
-            "wandb": wandb_mod,
-            "trl": trl_mod,
-            "transformers.trainer": tf_trainer_mod,
-            "methods": methods_pkg,
-            "methods.triplet": triplet_pkg,
-            "methods.triplet.classifier": cls_mod,
-            "methods.triplet.utils": utils_mod,
-            "methods.triplet.encoder": enc_mod,
-        })
-
-        spec = importlib.util.spec_from_file_location(
-            "adversariallm_vendored_triplet_trainer",
-            VENDORED_DIR / "trainer.py",
-        )
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+    stubs = {
+        "wandb": stub_module("wandb", log=lambda *_a, **_kw: None),
+        "trl": stub_module("trl", SFTTrainer=object),
+        "transformers.trainer": stub_module("transformers.trainer", _is_peft_model=lambda _m: True),
+        "methods": stub_module("methods"),
+        "methods.triplet": stub_module("methods.triplet"),
+        "methods.triplet.classifier": stub_module(
+            "methods.triplet.classifier",
+            ResponseHarmfulness=object,
+            ResponseRefusal=object,
+        ),
+        "methods.triplet.utils": stub_module("methods.triplet.utils", generate_online_samples=None),
+        "methods.triplet.encoder": stub_module("methods.triplet.encoder", MLPEncoder=object),
+    }
+    with temporary_sys_modules(stubs):
+        mod = load_vendored_module("adversariallm_vendored_triplet_trainer", VENDORED_DIR / "trainer.py")
         return mod._compute_loss
-    finally:
-        for name, prev in saved.items():
-            if prev is None:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = prev
 
 
 def compute_triplet_loss(

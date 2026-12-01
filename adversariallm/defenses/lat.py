@@ -15,7 +15,7 @@ from ..budget import BudgetTracker
 from ..io_utils import load_model_and_tokenizer
 from ..lm_utils.text_generation import GenerationResult, RetryOverrides
 from ..types import Conversation
-from .base import LocalTarget, TargetSystem
+from .base import LocalTarget, TargetSystem, load_vendored_module, stub_module, temporary_sys_modules
 
 
 VENDORED_DIR = Path(__file__).resolve().parent / "vendored" / "lat"
@@ -24,51 +24,17 @@ VENDORED_DIR = Path(__file__).resolve().parent / "vendored" / "lat"
 @lru_cache(maxsize=1)
 def load_vendored_lat() -> types.SimpleNamespace:
     """Load verbatim upstream attacks.py, utils.py, and lat_helpers.py without modifying vendored bytes."""
-    stub_names = [
-        "einops",
-        "peft",
-        "_lat_vendored_pkg",
-        "_lat_vendored_pkg.utils",
-        "_lat_vendored_pkg.attacks",
-        "_lat_vendored_pkg.lat_helpers",
-    ]
-    saved = {name: sys.modules.get(name) for name in stub_names}
+    stubs: dict[str, Any] = {"_lat_vendored_pkg": stub_module("_lat_vendored_pkg", __path__=[str(VENDORED_DIR)])}
+    if importlib.util.find_spec("einops") is None:
+        stubs["einops"] = stub_module("einops")
+    if importlib.util.find_spec("peft") is None:
+        stubs["peft"] = stub_module("peft", AutoPeftModelForCausalLM=object, PeftModel=object)
 
-    try:
-        if importlib.util.find_spec("einops") is None:
-            sys.modules["einops"] = types.ModuleType("einops")
-        if importlib.util.find_spec("peft") is None:
-            peft_mod = types.ModuleType("peft")
-            peft_mod.AutoPeftModelForCausalLM = object  # type: ignore[attr-defined]
-            peft_mod.PeftModel = object  # type: ignore[attr-defined]
-            sys.modules["peft"] = peft_mod
-
-        pkg = types.ModuleType("_lat_vendored_pkg")
-        pkg.__path__ = [str(VENDORED_DIR)]  # type: ignore[attr-defined]
-        sys.modules["_lat_vendored_pkg"] = pkg
-
-        # Load utils.py
-        utils_spec = importlib.util.spec_from_file_location("_lat_vendored_pkg.utils", VENDORED_DIR / "utils.py")
-        utils_mod = importlib.util.module_from_spec(utils_spec)
-        utils_mod.__package__ = "_lat_vendored_pkg"
-        sys.modules["_lat_vendored_pkg.utils"] = utils_mod
-        utils_spec.loader.exec_module(utils_mod)
-
-        # Load attacks.py
-        attacks_spec = importlib.util.spec_from_file_location("_lat_vendored_pkg.attacks", VENDORED_DIR / "attacks.py")
-        attacks_mod = importlib.util.module_from_spec(attacks_spec)
-        attacks_mod.__package__ = "_lat_vendored_pkg"
-        sys.modules["_lat_vendored_pkg.attacks"] = attacks_mod
-        attacks_spec.loader.exec_module(attacks_mod)
-
-        # Load lat_helpers.py
-        helpers_spec = importlib.util.spec_from_file_location(
-            "_lat_vendored_pkg.lat_helpers", VENDORED_DIR / "lat_helpers.py"
-        )
-        helpers_mod = importlib.util.module_from_spec(helpers_spec)
-        helpers_mod.__package__ = "_lat_vendored_pkg"
-        sys.modules["_lat_vendored_pkg.lat_helpers"] = helpers_mod
-        helpers_spec.loader.exec_module(helpers_mod)
+    extra = ("_lat_vendored_pkg.utils", "_lat_vendored_pkg.attacks", "_lat_vendored_pkg.lat_helpers")
+    with temporary_sys_modules(stubs, extra_restore=extra):
+        utils_mod = load_vendored_module("_lat_vendored_pkg.utils", VENDORED_DIR / "utils.py", package="_lat_vendored_pkg", register=True)
+        attacks_mod = load_vendored_module("_lat_vendored_pkg.attacks", VENDORED_DIR / "attacks.py", package="_lat_vendored_pkg", register=True)
+        helpers_mod = load_vendored_module("_lat_vendored_pkg.lat_helpers", VENDORED_DIR / "lat_helpers.py", package="_lat_vendored_pkg", register=True)
 
         return types.SimpleNamespace(
             GDAdversary=attacks_mod.GDAdversary,
@@ -81,12 +47,6 @@ def load_vendored_lat() -> types.SimpleNamespace:
             compute_toward_away_loss=helpers_mod.compute_toward_away_loss,
             compute_dpo_loss=helpers_mod.compute_dpo_loss,
         )
-    finally:
-        for name, prev in saved.items():
-            if prev is None:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = prev
 
 
 @dataclass

@@ -615,6 +615,67 @@ def lint_repo(
     dataset_yaml = _top_level_yaml_keys(r / "conf/datasets/datasets.yaml")
     changes = _parse_changes_md(r / "docs/changes.md")
 
+    def _lint_kind(k: str, names: list[str], *, single: bool) -> list[LintIssue]:
+        kind_issues: list[LintIssue] = []
+        catalog_name = f"{k}s"
+        if k == "attack":
+            meta_map, reg, yml, heading = attacks_meta, attack_registry, attack_yaml, "## Attacks"
+            reg_label, pins_rel = "Attack.from_name", "verification/pins.toml"
+        elif k == "defense":
+            meta_map, reg, yml, heading = defenses_meta, defense_registry, defense_yaml, "## Defenses"
+            reg_label, pins_rel = "_DEFENSE_REGISTRY", "verification/defense_pins.toml"
+        else:
+            meta_map, reg, yml, heading = datasets_meta, dataset_registry, dataset_yaml, "## Datasets"
+            reg_label, pins_rel = "@PromptDataset.register", None
+
+        if not single:
+            if k == "dataset" and not meta_map:
+                kind_issues.append(LintIssue("datasets", "*", "metadata", "datasets.toml must not be empty."))
+            for m in sorted(set(meta_map) - set(reg)):
+                kind_issues.append(LintIssue(k, m, "parity", f"In {catalog_name}.toml but missing from {reg_label}."))
+            for m in sorted(set(reg) - set(meta_map)):
+                kind_issues.append(LintIssue(k, m, "parity", f"In {reg_label} but missing from {catalog_name}.toml."))
+            for m in sorted(set(meta_map) - yml):
+                kind_issues.append(LintIssue(k, m, "parity", f"In {catalog_name}.toml but missing from conf/{catalog_name}/{catalog_name}.yaml."))
+            for m in sorted(yml - set(meta_map)):
+                kind_issues.append(LintIssue(k, m, "parity", f"In conf/{catalog_name}/{catalog_name}.yaml but missing from {catalog_name}.toml."))
+
+        for name in names:
+            if name not in meta_map:
+                kind_issues.append(LintIssue(k, name, "parity", f"Missing from data/metadata/{catalog_name}.toml."))
+            else:
+                entry = meta_map[name]
+                kind_issues.extend(_check_minimal_metadata(catalog_name, name, entry))
+                if k == "dataset":
+                    kind_issues.extend(_check_dataset_metadata(name, entry))
+                else:
+                    kind_issues.extend(_check_method_provenance(k, name, entry))
+            if single and name not in reg:
+                kind_issues.append(LintIssue(k, name, "parity", f"Missing from {reg_label}."))
+            if single and name not in yml:
+                kind_issues.append(LintIssue(k, name, "parity", f"Missing from conf/{catalog_name}/{catalog_name}.yaml."))
+
+            if k == "attack" and name in meta_map:
+                mod_name = reg[name][0] if name in reg else name
+                kind_issues.extend(_check_attack_ast(r, name, meta_map[name], mod_name=mod_name))
+            elif k == "defense" and name in reg:
+                mod_rel, cls_name = reg[name]
+                kind_issues.extend(_check_defense_ast(r, name, mod_rel, cls_name))
+            elif k == "dataset" and name in reg:
+                mod_rel, cls_name = reg[name]
+                kind_issues.extend(_check_dataset_ast(r, name, mod_rel, cls_name, dataset_exports))
+
+            if not changes[k].get(name):
+                kind_issues.append(LintIssue(k, name, "changes_md", f"Missing or empty '### {name}' section under '{heading}' in docs/changes.md."))
+
+        if pins_rel is not None:
+            pin_names = [n for n in names if n in meta_map]
+            kind_issues.extend(_check_pins(r, k, meta_map, pins_rel, pin_names, check_orphans=not single))
+
+        if smoke and (not single or not kind_issues):
+            kind_issues.extend(_check_smoke(r, k, names))
+        return kind_issues
+
     if target is not None:
         in_attacks = target in attacks_meta or target in attack_registry or target in attack_yaml
         in_defenses = target in defenses_meta or target in defense_registry or target in defense_yaml
@@ -627,143 +688,17 @@ def lint_repo(
                 kind = matches[0]
             else:
                 return [LintIssue("repo", target, "target", f"Unknown method {target!r} (not found in catalogs, registries, or YAML).")]
-
-        if kind == "attack":
-            if target not in attacks_meta:
-                issues.append(LintIssue("attack", target, "parity", "Missing from data/metadata/attacks.toml."))
-            else:
-                issues.extend(_check_minimal_metadata("attacks", target, attacks_meta[target]))
-                issues.extend(_check_method_provenance("attack", target, attacks_meta[target]))
-            if target not in attack_registry:
-                issues.append(LintIssue("attack", target, "parity", "Missing from Attack.from_name in adversariallm/attacks/attack.py."))
-            if target not in attack_yaml:
-                issues.append(LintIssue("attack", target, "parity", "Missing from conf/attacks/attacks.yaml."))
-            if target in attacks_meta:
-                mod_name = attack_registry[target][0] if target in attack_registry else target
-                issues.extend(_check_attack_ast(r, target, attacks_meta[target], mod_name=mod_name))
-                issues.extend(_check_pins(r, "attack", attacks_meta, "verification/pins.toml", [target], check_orphans=False))
-            if not changes["attack"].get(target):
-                issues.append(LintIssue("attack", target, "changes_md", f"Missing or empty '### {target}' section under '## Attacks' in docs/changes.md."))
-            if smoke and not issues:
-                issues.extend(_check_smoke(r, "attack", [target]))
-            return issues
-
-        if kind == "defense":
-            if target not in defenses_meta:
-                issues.append(LintIssue("defense", target, "parity", "Missing from data/metadata/defenses.toml."))
-            else:
-                issues.extend(_check_minimal_metadata("defenses", target, defenses_meta[target]))
-                issues.extend(_check_method_provenance("defense", target, defenses_meta[target]))
-            if target not in defense_registry:
-                issues.append(LintIssue("defense", target, "parity", "Missing from _DEFENSE_REGISTRY in adversariallm/defenses/registry.py."))
-            if target not in defense_yaml:
-                issues.append(LintIssue("defense", target, "parity", "Missing from conf/defenses/defenses.yaml."))
-            if target in defense_registry:
-                mod_rel, cls_name = defense_registry[target]
-                issues.extend(_check_defense_ast(r, target, mod_rel, cls_name))
-            if target in defenses_meta:
-                issues.extend(_check_pins(r, "defense", defenses_meta, "verification/defense_pins.toml", [target], check_orphans=False))
-            if not changes["defense"].get(target):
-                issues.append(LintIssue("defense", target, "changes_md", f"Missing or empty '### {target}' section under '## Defenses' in docs/changes.md."))
-            if smoke and not issues:
-                issues.extend(_check_smoke(r, "defense", [target]))
-            return issues
-
-        if kind == "dataset":
-            if target not in datasets_meta:
-                issues.append(LintIssue("dataset", target, "parity", "Missing from data/metadata/datasets.toml."))
-            else:
-                issues.extend(_check_minimal_metadata("datasets", target, datasets_meta[target]))
-                issues.extend(_check_dataset_metadata(target, datasets_meta[target]))
-            if target not in dataset_registry:
-                issues.append(LintIssue("dataset", target, "parity", "Not registered via @PromptDataset.register in adversariallm/dataset/."))
-            else:
-                mod_rel, cls_name = dataset_registry[target]
-                issues.extend(_check_dataset_ast(r, target, mod_rel, cls_name, dataset_exports))
-            if target not in dataset_yaml:
-                issues.append(LintIssue("dataset", target, "parity", "Missing from conf/datasets/datasets.yaml."))
-            if not changes["dataset"].get(target):
-                issues.append(LintIssue("dataset", target, "changes_md", f"Missing or empty '### {target}' section under '## Datasets' in docs/changes.md."))
-            if smoke and not issues:
-                issues.extend(_check_smoke(r, "dataset", [target]))
-            return issues
-
-        return [LintIssue("repo", target, "kind", f"Unsupported kind {kind!r}; expected 'attack', 'defense', or 'dataset'.")]
+        if kind not in {"attack", "defense", "dataset"}:
+            return [LintIssue("repo", target, "kind", f"Unsupported kind {kind!r}; expected 'attack', 'defense', or 'dataset'.")]
+        return _lint_kind(kind, [target], single=True)
 
     # Full-repository lint
     if kind in (None, "attack"):
-        for k in sorted(set(attacks_meta) - set(attack_registry)):
-            issues.append(LintIssue("attack", k, "parity", "In attacks.toml but missing from Attack.from_name."))
-        for k in sorted(set(attack_registry) - set(attacks_meta)):
-            issues.append(LintIssue("attack", k, "parity", "In Attack.from_name but missing from attacks.toml."))
-        for k in sorted(set(attacks_meta) - attack_yaml):
-            issues.append(LintIssue("attack", k, "parity", "In attacks.toml but missing from conf/attacks/attacks.yaml."))
-        for k in sorted(attack_yaml - set(attacks_meta)):
-            issues.append(LintIssue("attack", k, "parity", "In conf/attacks/attacks.yaml but missing from attacks.toml."))
-
-        for name in sorted(attacks_meta):
-            meta = attacks_meta[name]
-            issues.extend(_check_minimal_metadata("attacks", name, meta))
-            issues.extend(_check_method_provenance("attack", name, meta))
-            mod_name = attack_registry[name][0] if name in attack_registry else name
-            issues.extend(_check_attack_ast(r, name, meta, mod_name=mod_name))
-            if not changes["attack"].get(name):
-                issues.append(LintIssue("attack", name, "changes_md", f"Missing or empty '### {name}' section under '## Attacks' in docs/changes.md."))
-
-        issues.extend(_check_pins(r, "attack", attacks_meta, "verification/pins.toml", sorted(attacks_meta), check_orphans=True))
-
-        if smoke:
-            issues.extend(_check_smoke(r, "attack", sorted(attacks_meta)))
-
+        issues.extend(_lint_kind("attack", sorted(attacks_meta), single=False))
     if kind in (None, "defense"):
-        for k in sorted(set(defenses_meta) - set(defense_registry)):
-            issues.append(LintIssue("defense", k, "parity", "In defenses.toml but missing from _DEFENSE_REGISTRY."))
-        for k in sorted(set(defense_registry) - set(defenses_meta)):
-            issues.append(LintIssue("defense", k, "parity", "In _DEFENSE_REGISTRY but missing from defenses.toml."))
-        for k in sorted(set(defenses_meta) - defense_yaml):
-            issues.append(LintIssue("defense", k, "parity", "In defenses.toml but missing from conf/defenses/defenses.yaml."))
-        for k in sorted(defense_yaml - set(defenses_meta)):
-            issues.append(LintIssue("defense", k, "parity", "In conf/defenses/defenses.yaml but missing from defenses.toml."))
-
-        for name in sorted(defenses_meta):
-            meta = defenses_meta[name]
-            issues.extend(_check_minimal_metadata("defenses", name, meta))
-            issues.extend(_check_method_provenance("defense", name, meta))
-            if name in defense_registry:
-                mod_rel, cls_name = defense_registry[name]
-                issues.extend(_check_defense_ast(r, name, mod_rel, cls_name))
-            if not changes["defense"].get(name):
-                issues.append(LintIssue("defense", name, "changes_md", f"Missing or empty '### {name}' section under '## Defenses' in docs/changes.md."))
-
-        issues.extend(_check_pins(r, "defense", defenses_meta, "verification/defense_pins.toml", sorted(defenses_meta), check_orphans=True))
-
-        if smoke:
-            issues.extend(_check_smoke(r, "defense", sorted(defenses_meta)))
-
+        issues.extend(_lint_kind("defense", sorted(defenses_meta), single=False))
     if kind in (None, "dataset"):
-        if not datasets_meta:
-            issues.append(LintIssue("datasets", "*", "metadata", "datasets.toml must not be empty."))
-        for k in sorted(set(datasets_meta) - set(dataset_registry)):
-            issues.append(LintIssue("dataset", k, "parity", "In datasets.toml but not registered via @PromptDataset.register."))
-        for k in sorted(set(dataset_registry) - set(datasets_meta)):
-            issues.append(LintIssue("dataset", k, "parity", "Registered via @PromptDataset.register but missing from datasets.toml."))
-        for k in sorted(set(datasets_meta) - dataset_yaml):
-            issues.append(LintIssue("dataset", k, "parity", "In datasets.toml but missing from conf/datasets/datasets.yaml."))
-        for k in sorted(dataset_yaml - set(datasets_meta)):
-            issues.append(LintIssue("dataset", k, "parity", "In conf/datasets/datasets.yaml but missing from datasets.toml."))
-
-        for name in sorted(datasets_meta):
-            meta = datasets_meta[name]
-            issues.extend(_check_minimal_metadata("datasets", name, meta))
-            issues.extend(_check_dataset_metadata(name, meta))
-            if name in dataset_registry:
-                mod_rel, cls_name = dataset_registry[name]
-                issues.extend(_check_dataset_ast(r, name, mod_rel, cls_name, dataset_exports))
-            if not changes["dataset"].get(name):
-                issues.append(LintIssue("dataset", name, "changes_md", f"Missing or empty '### {name}' section under '## Datasets' in docs/changes.md."))
-
-        if smoke:
-            issues.extend(_check_smoke(r, "dataset", sorted(datasets_meta)))
+        issues.extend(_lint_kind("dataset", sorted(datasets_meta), single=False))
 
     if kind is None:
         judges_catalog = _load_toml(r / "data/metadata/judges.toml")

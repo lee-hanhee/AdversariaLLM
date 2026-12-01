@@ -17,7 +17,7 @@ from ..budget import BudgetTracker
 from ..io_utils import load_model_and_tokenizer
 from ..lm_utils.text_generation import GenerationResult, RetryOverrides
 from ..types import Conversation
-from .base import LocalTarget, TargetSystem
+from .base import LocalTarget, TargetSystem, load_vendored_module, stub_module, temporary_sys_modules
 
 
 VENDORED_DIR = Path(__file__).resolve().parent / "vendored" / "circuit_breakers"
@@ -26,70 +26,39 @@ VENDORED_DIR = Path(__file__).resolve().parent / "vendored" / "circuit_breakers"
 @lru_cache(maxsize=1)
 def _load_vendored_compute_loss():
     """Load verbatim upstream src/lorra_circuit_breaker.py::compute_loss without modifying vendored bytes."""
-    stub_names = [
-        "deepspeed",
-        "deepspeed.runtime",
-        "deepspeed.runtime.zero",
-        "deepspeed.runtime.zero.partition_parameters",
-        "peft",
-        "transformers",
-        "cb_train_dataset",
-        "utils",
-        "args",
-    ]
-    saved = {name: sys.modules.get(name) for name in stub_names}
-
-    try:
-        ds_mod = types.ModuleType("deepspeed")
-        ds_mod.zero = types.SimpleNamespace(GatheredParameters=None)  # type: ignore[attr-defined]
-        ds_rt = types.ModuleType("deepspeed.runtime")
-        ds_zero = types.ModuleType("deepspeed.runtime.zero")
-        ds_pp = types.ModuleType("deepspeed.runtime.zero.partition_parameters")
-        ds_pp.ZeroParamStatus = types.SimpleNamespace(NOT_AVAILABLE=None)  # type: ignore[attr-defined]
-
-        peft_mod = types.ModuleType("peft")
-        peft_mod.LoraConfig = object  # type: ignore[attr-defined]
-        peft_mod.get_peft_model = None  # type: ignore[attr-defined]
-
-        tf_mod = types.ModuleType("transformers")
-        for attr in ("Trainer", "deepspeed", "AutoTokenizer", "AutoModelForCausalLM", "AutoConfig"):
-            setattr(tf_mod, attr, object)
-
-        cb_ds_mod = types.ModuleType("cb_train_dataset")
-        cb_ds_mod.CircuitBreakerDataset = object  # type: ignore[attr-defined]
-
-        utils_mod = types.ModuleType("utils")
-        utils_mod.save_model_and_tokenizer = None  # type: ignore[attr-defined]
-
-        args_mod = types.ModuleType("args")
-        for cls_name in ("ModelArguments", "TrainingArguments", "LoraArguments", "LorraArguments"):
-            setattr(args_mod, cls_name, object)
-
-        sys.modules.update({
-            "deepspeed": ds_mod,
-            "deepspeed.runtime": ds_rt,
-            "deepspeed.runtime.zero": ds_zero,
-            "deepspeed.runtime.zero.partition_parameters": ds_pp,
-            "peft": peft_mod,
-            "transformers": tf_mod,
-            "cb_train_dataset": cb_ds_mod,
-            "utils": utils_mod,
-            "args": args_mod,
-        })
-
-        spec = importlib.util.spec_from_file_location(
+    stubs = {
+        "deepspeed": stub_module("deepspeed", zero=types.SimpleNamespace(GatheredParameters=None)),
+        "deepspeed.runtime": stub_module("deepspeed.runtime"),
+        "deepspeed.runtime.zero": stub_module("deepspeed.runtime.zero"),
+        "deepspeed.runtime.zero.partition_parameters": stub_module(
+            "deepspeed.runtime.zero.partition_parameters",
+            ZeroParamStatus=types.SimpleNamespace(NOT_AVAILABLE=None),
+        ),
+        "peft": stub_module("peft", LoraConfig=object, get_peft_model=None),
+        "transformers": stub_module(
+            "transformers",
+            Trainer=object,
+            deepspeed=object,
+            AutoTokenizer=object,
+            AutoModelForCausalLM=object,
+            AutoConfig=object,
+        ),
+        "cb_train_dataset": stub_module("cb_train_dataset", CircuitBreakerDataset=object),
+        "utils": stub_module("utils", save_model_and_tokenizer=None),
+        "args": stub_module(
+            "args",
+            ModelArguments=object,
+            TrainingArguments=object,
+            LoraArguments=object,
+            LorraArguments=object,
+        ),
+    }
+    with temporary_sys_modules(stubs):
+        mod = load_vendored_module(
             "adversariallm_vendored_circuit_breakers_lorra",
             VENDORED_DIR / "lorra_circuit_breaker.py",
         )
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
         return mod.compute_loss
-    finally:
-        for name, prev in saved.items():
-            if prev is None:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = prev
 
 
 def compute_circuit_breaker_loss(

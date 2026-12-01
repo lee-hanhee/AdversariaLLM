@@ -14,7 +14,7 @@ from typing import Any, Literal
 from ..budget import BudgetTracker
 from ..lm_utils.text_generation import GenerationResult, RetryOverrides
 from ..types import Conversation
-from .base import LocalTarget, TargetSystem
+from .base import LocalTarget, TargetSystem, load_vendored_module, stub_module, temporary_sys_modules
 
 
 VENDORED_DIR = Path(__file__).resolve().parent / "vendored" / "smooth_llm"
@@ -33,36 +33,9 @@ VALID_PERTURBATION_TYPES: tuple[str, ...] = (
 @lru_cache(maxsize=1)
 def _load_vendored_smooth_llm():
     """Load verbatim upstream lib/perturbations.py and lib/defenses.py without modifying vendored bytes."""
-    pert_spec = importlib.util.spec_from_file_location(
-        "adversariallm_vendored_smooth_llm_perturbations",
-        VENDORED_DIR / "perturbations.py",
-    )
-    pert_mod = importlib.util.module_from_spec(pert_spec)
-    pert_spec.loader.exec_module(pert_mod)
-
-    def_spec = importlib.util.spec_from_file_location(
-        "adversariallm_vendored_smooth_llm_defenses",
-        VENDORED_DIR / "defenses.py",
-    )
-    def_mod = importlib.util.module_from_spec(def_spec)
-
-    prev_lib = sys.modules.get("lib")
-    prev_pert = sys.modules.get("lib.perturbations")
-    stub_lib = types.ModuleType("lib")
-    stub_lib.perturbations = pert_mod  # type: ignore[attr-defined]
-    sys.modules["lib"] = stub_lib
-    sys.modules["lib.perturbations"] = pert_mod
-    try:
-        def_spec.loader.exec_module(def_mod)
-    finally:
-        if prev_lib is None:
-            sys.modules.pop("lib", None)
-        else:
-            sys.modules["lib"] = prev_lib
-        if prev_pert is None:
-            sys.modules.pop("lib.perturbations", None)
-        else:
-            sys.modules["lib.perturbations"] = prev_pert
+    pert_mod = load_vendored_module("adversariallm_vendored_smooth_llm_perturbations", VENDORED_DIR / "perturbations.py")
+    with temporary_sys_modules({"lib": stub_module("lib", perturbations=pert_mod), "lib.perturbations": pert_mod}):
+        def_mod = load_vendored_module("adversariallm_vendored_smooth_llm_defenses", VENDORED_DIR / "defenses.py")
 
     return def_mod.SmoothLLM
 

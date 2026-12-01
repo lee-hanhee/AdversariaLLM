@@ -17,7 +17,7 @@ import torch
 from ..budget import BudgetTracker
 from ..lm_utils.text_generation import GenerationResult, RetryOverrides
 from ..types import Conversation
-from .base import LocalTarget, TargetSystem
+from .base import LocalTarget, TargetSystem, load_vendored_module, stub_module, temporary_sys_modules
 
 
 VENDORED_DIR = Path(__file__).resolve().parent / "vendored" / "safe_decoding"
@@ -26,26 +26,13 @@ VENDORED_DIR = Path(__file__).resolve().parent / "vendored" / "safe_decoding"
 @lru_cache(maxsize=1)
 def _load_vendored_safe_decoding():
     """Load verbatim upstream utils/safe_decoding.py without modifying vendored bytes."""
-    spec = importlib.util.spec_from_file_location(
-        "adversariallm_vendored_safe_decoding",
-        VENDORED_DIR / "safe_decoding.py",
+    stubs = (
+        {"peft": stub_module("peft", PeftModel=object, PeftModelForCausalLM=object)}
+        if importlib.util.find_spec("peft") is None
+        else {}
     )
-    mod = importlib.util.module_from_spec(spec)
-    needs_peft_stub = importlib.util.find_spec("peft") is None
-    prev_peft = sys.modules.get("peft")
-    if needs_peft_stub:
-        peft_stub = types.ModuleType("peft")
-        peft_stub.PeftModel = object  # type: ignore[attr-defined]
-        peft_stub.PeftModelForCausalLM = object  # type: ignore[attr-defined]
-        sys.modules["peft"] = peft_stub
-    try:
-        spec.loader.exec_module(mod)
-    finally:
-        if needs_peft_stub:
-            if prev_peft is None:
-                sys.modules.pop("peft", None)
-            else:
-                sys.modules["peft"] = prev_peft
+    with temporary_sys_modules(stubs):
+        mod = load_vendored_module("adversariallm_vendored_safe_decoding", VENDORED_DIR / "safe_decoding.py")
     return mod.SafeDecoding
 
 
