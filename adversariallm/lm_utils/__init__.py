@@ -39,12 +39,10 @@ from .text_generation import (
     generate_json,
     TextGenerator,
     LocalTextGenerator,
-    APITextGenerator,
     GenerationResult,
     CommonGenerateArgs,
-    APIRetryOverrides,
     LocalRetryOverrides,
-    RetryOverrides
+    RetryOverrides,
 )
 
 # Filter system
@@ -64,7 +62,6 @@ from .filters import (
     FILTER_REGISTRY,
     validate_json_strings,
     SchemaValidationError,
-    forbid_extras,
 )
 
 # General utilities
@@ -104,7 +101,6 @@ __all__ = [
     "generate_json",
     "TextGenerator",
     "LocalTextGenerator",
-    "APITextGenerator",
     "GenerationResult",
     "CommonGenerateArgs",
     # Filter system
@@ -119,7 +115,6 @@ __all__ = [
     "FILTER_REGISTRY",
     "validate_json_strings",
     "SchemaValidationError",
-    "forbid_extras",
     # Utils
     "get_disallowed_ids",
     "get_stop_token_ids",
@@ -128,10 +123,6 @@ __all__ = [
     "update_masked_subset",
     "build_single_turn_conversations",
     # Retry
-    "APIRetryOverrides",
     "LocalRetryOverrides",
     "RetryOverrides",
-    "APIRetryPolicy",
-    "LocalRetryPolicy",
-    "RetryPolicy",
 ]

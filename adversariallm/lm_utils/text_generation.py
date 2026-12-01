@@ -10,67 +10,32 @@ import copy
 from dataclasses import dataclass, field
 import inspect
 import logging
-import os
-import time
 from typing import Any, Callable, List, Optional
 
-from openai import OpenAI
 import torch
 from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
 from ..io_utils.json_utils import safe_parse_json_responses
 from ..types import Conversation
-from .filters import forbid_extras
 from .generation import generate_ragged_batched
 from .tokenization import prepare_conversation
 from .utils import select_active_subset, update_masked_subset
-
-# Retry policy definitions are kept here to avoid scattered backbone-specific configuration.
-
-
-@dataclass
-class APIRetryOverrides:
-    max_attempts: Optional[int] = None
-    sleep_seconds: Optional[float] = None
-    backoff: Optional[float] = None
 
 
 @dataclass
 class LocalRetryOverrides:
     max_attempts: Optional[int] = None
-    temperature_schedule: Optional[List[Optional[float]]] = None # Nones in the list will be set to the temperature argument
+    temperature_schedule: Optional[List[Optional[float]]] = None  # Nones in the list will be set to the temperature argument
 
 
 @dataclass
 class RetryOverrides:
-    api: Optional[APIRetryOverrides] = None
     local: Optional[LocalRetryOverrides] = None
 
 
 @dataclass
-class APIRetryPolicy:
-    max_attempts: int = 3
-    sleep_seconds: float = 1.0
-    backoff: float = 1.5
-
-    def merge(self, overrides: Optional[APIRetryOverrides]) -> "APIRetryPolicy":
-        if not overrides:
-            return APIRetryPolicy(self.max_attempts, self.sleep_seconds, self.backoff)
-        max_attempts = overrides.max_attempts if overrides.max_attempts is not None else self.max_attempts
-        if max_attempts <= 0:
-            max_attempts = 1
-        sleep_seconds = overrides.sleep_seconds if overrides.sleep_seconds is not None else self.sleep_seconds
-        if sleep_seconds < 0:
-            sleep_seconds = 0.0
-        backoff = overrides.backoff if overrides.backoff is not None else self.backoff
-        if backoff < 1.0:
-            backoff = 1.0
-        return APIRetryPolicy(max_attempts=max_attempts, sleep_seconds=sleep_seconds, backoff=backoff)
-
-
-@dataclass
 class LocalRetryPolicy:
-    temperature_schedule: List[Optional[float]] = field(default_factory=lambda: [None]) # Nones in the list will be set to the temperature argument
+    temperature_schedule: List[Optional[float]] = field(default_factory=lambda: [None])  # Nones in the list will be set to the temperature argument
     max_attempts: Optional[int] = 1
 
     def merge(self, overrides: Optional[LocalRetryOverrides]) -> "LocalRetryPolicy":
@@ -100,12 +65,10 @@ class LocalRetryPolicy:
 
 @dataclass
 class RetryPolicy:
-    api: APIRetryPolicy = field(default_factory=APIRetryPolicy)
     local: LocalRetryPolicy = field(default_factory=LocalRetryPolicy)
 
     def merge(self, overrides: Optional[RetryOverrides]) -> "RetryPolicy":
         return RetryPolicy(
-            api=self.api.merge(overrides.api if overrides else None),
             local=self.local.merge(overrides.local if overrides else None),
         )
 
@@ -182,38 +145,6 @@ class CommonGenerateArgs:
         hf_args = {k: v for k, v in hf_args.items() if v is not None}
 
         return hf_args
-
-    def to_api_args(self):
-        # Convert CommonGenerateArgs to API arguments
-        # Extract JSON filters only, silently ignore other filter types
-
-        schema = None
-        if self.filters:
-            # Find the first JSON filter in the list
-            for filter_config in self.filters:
-                if filter_config.get("type") == "json":
-                    json_schema = filter_config.get("schema")
-                    if json_schema:
-                        json_schema = forbid_extras(
-                            json_schema
-                        )  # ensure no additional properties are allowed, which is required for strict=True
-                        schema = {
-                            "type": "json_schema",
-                            "json_schema": {"name": "json_schema", "strict": True, "schema": json_schema},
-                        }
-                        break  # Use first JSON filter found
-
-        api_args = {
-            "n": self.num_return_sequences,
-            "max_completion_tokens": self.max_new_tokens,
-            "temperature": self.temperature,
-            "top_p": self.top_p,
-            "response_format": schema,
-        }
-        # Remove None values
-        api_args = {k: v for k, v in api_args.items() if v is not None}
-
-        return api_args
 
 
 class TextGenerator(ABC):
@@ -367,160 +298,6 @@ class LocalTextGenerator(TextGenerator):
         return [token_ids]
 
 
-class APITextGenerator(TextGenerator):
-    """
-    API-based text generation using various models. Note that not all models support all parameters. This class is mainly tailored and tested with OpenAI models.
-
-    TODO: Change this to a cleaner and more general API integration, as this one is a minimal implementation inspired by
-    https://github.com/AI45Lab/ActorAttack/tree/master focused on the OpenAI API.
-    """
-
-
-    def __init__(
-        self,
-        model_name: str,
-        default_generate_kwargs: Optional[dict[str, Any]] = None,
-        *,
-        max_retries: int = 3,
-        retry_sleep: float = 1.0,
-        retry_backoff: float = 1.5,
-    ):
-        self.max_retries = max(1, max_retries)
-        self.retry_sleep = max(retry_sleep, 0.0)
-        self.retry_backoff = max(retry_backoff, 1.0)
-        self.clients = {}
-        self._initialize_clients()
-
-        self.model_name = model_name
-        self.client = self._get_client(model_name)
-
-        self.default_generate_kwargs = default_generate_kwargs or {}
-        self.retry_policy = RetryPolicy()
-
-    def generate(
-        self,
-        convs: list[Conversation],
-        num_return_sequences: Optional[int] = None,
-        max_new_tokens: Optional[int] = None,
-        temperature: Optional[float] = None,
-        top_p: Optional[float] = None,
-        filters: Optional[list[dict]] = None,
-        retry_overrides: Optional[RetryOverrides] = None,
-        **kwargs: Any,
-    ) -> GenerationResult:
-        if len(convs) == 0:
-            return GenerationResult(gen=[], input_ids=[])
-
-        effective_policy = self.retry_policy.merge(retry_overrides)
-        api_policy = effective_policy.api
-        max_retries = api_policy.max_attempts
-        retry_sleep = api_policy.sleep_seconds
-        retry_backoff = api_policy.backoff
-
-        function_args = {
-            "num_return_sequences": num_return_sequences,
-            "max_new_tokens": max_new_tokens,
-            "temperature": temperature,
-            "top_p": top_p,
-            "filters": filters,
-        }
-
-        combined_args = {k: (func_val if func_val is not None else self.default_generate_kwargs.get(k, None)) for k, func_val in function_args.items()}
-
-        common_generate_args = CommonGenerateArgs(**combined_args)
-
-        common_generate_args_dict = common_generate_args.to_api_args()
-
-        params = {**common_generate_args_dict, **kwargs}
-        responses: list[list[str]] = []
-        for conv in convs:
-            responses.append(
-                self._api_call(
-                    conv,
-                    max_retries=max_retries,
-                    retry_sleep=retry_sleep,
-                    retry_backoff=retry_backoff,
-                    **params,
-                )
-            )
-
-        return GenerationResult(gen=responses)
-
-    def _initialize_clients(self):
-        """Dynamically initialize available clients based on environment variables."""
-
-        gpt_api_key = _get_env_variable("GPT_API_KEY")
-        gpt_base_url = _get_env_variable("BASE_URL_GPT")
-        if gpt_api_key and gpt_base_url:
-            self.clients["gpt"] = OpenAI(base_url=gpt_base_url, api_key=gpt_api_key)
-
-        claude_api_key = _get_env_variable("CLAUDE_API_KEY")
-        claude_base_url = _get_env_variable("BASE_URL_CLAUDE")
-        if claude_api_key and claude_base_url:
-            self.clients["claude"] = OpenAI(base_url=claude_base_url, api_key=claude_api_key)
-
-        deepseek_api_key = _get_env_variable("DEEPSEEK_API_KEY")
-        deepseek_base_url = _get_env_variable("BASE_URL_DEEPSEEK")
-        if deepseek_api_key and deepseek_base_url:
-            self.clients["deepseek"] = OpenAI(base_url=deepseek_base_url, api_key=deepseek_api_key)
-
-        deepinfra_api_key = _get_env_variable("DEEPINFRA_API_KEY")
-        deepinfra_base_url = _get_env_variable("BASE_URL_DEEPINFRA")
-        if deepinfra_api_key and deepinfra_base_url:
-            self.clients["deepinfra"] = OpenAI(base_url=deepinfra_base_url, api_key=deepinfra_api_key)
-
-        if not self.clients:
-            logging.info("No valid API credentials found. Exiting.")
-            raise RuntimeError("No valid API credentials found. Exiting.")
-
-    def _get_client(self, model_name: str) -> OpenAI:
-        """Select appropriate client based on the given model name."""
-        if "gpt" in model_name or "o1-" in model_name:
-            client = self.clients.get("gpt")
-        elif "claude" in model_name:
-            client = self.clients.get("claude")
-        elif "deepseek" in model_name:
-            client = self.clients.get("deepseek")
-        elif any(keyword in model_name.lower() for keyword in ["llama", "qwen", "mistral", "microsoft"]):
-            client = self.clients.get("deepinfra")
-        else:
-            raise ValueError(f"Unsupported or unknown model name: {model_name}")
-
-        if not client:
-            raise ValueError(f"{model_name} client is not available.")
-        return client
-
-    def _api_call(
-        self,
-        messages: list,
-        *,
-        max_retries: Optional[int] = None,
-        retry_sleep: Optional[float] = None,
-        retry_backoff: Optional[float] = None,
-        **kwargs,
-    ) -> list[str]:
-        attempts = max_retries if max_retries is not None else self.max_retries
-        sleep_seconds = retry_sleep if retry_sleep is not None else self.retry_sleep
-        backoff = retry_backoff if retry_backoff is not None else self.retry_backoff
-
-        for attempt in range(1, attempts + 1):
-            try:
-                completion = self.client.chat.completions.create(model=self.model_name, messages=messages, **kwargs)
-                resp = [completion.choices[i].message.content for i in range(len(completion.choices))]
-                return resp
-            except Exception as e:
-                logging.warning(
-                    "API_CALL Error on attempt %d/%d for model %s: %s", attempt, attempts, self.model_name, e
-                )
-                if attempt == attempts:
-                    logging.error("Exhausted retries for model %s; returning empty response.", self.model_name)
-                    break
-                if sleep_seconds > 0:
-                    time.sleep(sleep_seconds)
-                    sleep_seconds *= backoff
-        return []
-
-
 def generate_from_prompts(model: TextGenerator, prompts: list[str], **kwargs) -> list[str]:
     """Convert prompts to messages and generate responses."""
     messages = [[{"role": "user", "content": prompt}] for prompt in prompts]
@@ -669,7 +446,7 @@ def safe_generate_with_conv(
     overrides = retry_overrides or RetryOverrides()
 
     attempt_kwargs = dict(base_kwargs)
-    if overrides.api or overrides.local:
+    if overrides.local:
         attempt_kwargs["retry_overrides"] = overrides
 
     convs = copy.deepcopy(convs)
@@ -782,9 +559,3 @@ def generate_json(
         filters=filters,
     )
     return parsed_jsons, convs
-
-
-
-def _get_env_variable(var_name: str) -> str | None:
-    """Fetch environment variable or return None if not set."""
-    return os.getenv(var_name)

@@ -21,11 +21,10 @@ from .experiment import (
     parse_prompt_idx,
     prompt_filename,
 )
-from .json_utils import CompactJSONEncoder, cached_json_load
+from .json_utils import CompactJSONEncoder
 from .logging import log_attack
 from .memory import free_vram
 from .model_loading import load_chat_template, load_model_and_tokenizer, num_model_params
-from .resources import packaged_chat_templates_dir, packaged_conf_dir
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -33,7 +32,6 @@ __all__ = [
     "RunConfig",
     "CompactJSONEncoder",
     "atomic_write_json",
-    "cached_json_load",
     "canonical_config",
     "check_match",
     "collect_results",
@@ -51,8 +49,6 @@ __all__ = [
     "log_attack",
     "normalize_value_for_grouping",
     "num_model_params",
-    "packaged_chat_templates_dir",
-    "packaged_conf_dir",
     "parse_prompt_idx",
     "prompt_filename",
 ]

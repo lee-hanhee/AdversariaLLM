@@ -1,13 +1,7 @@
-"""
-JSON encoding/decoding and file operations.
-
-This module provides utilities for JSON processing including compact
-encoding and caching for efficient file operations.
-"""
+"""JSON encoding and lenient response parsing utilities."""
 
 import json
 import logging
-import os
 
 from ..types import Conversation
 
@@ -122,23 +116,6 @@ class CompactJSONEncoder(json.JSONEncoder):
             )
 
 
-JSON_CACHE = {}
-
-
-def cached_json_load(path):
-    mod_time = os.path.getmtime(path)
-    if path in JSON_CACHE:
-        if JSON_CACHE[path][0] == mod_time:
-            return JSON_CACHE[path][1]
-        del JSON_CACHE[path]
-    # Get the last modification time of the file
-    # Return both the data and the modification time
-    with open(path, "r", encoding="utf-8") as fh:
-        data = json.load(fh)
-    JSON_CACHE[path] = (mod_time, data)
-    return data
-
-
 # basic json parsing
 
 def safe_parse_json_responses(convs: list[Conversation], attempt: int, dummy_result: None | dict = None):
@@ -174,8 +151,3 @@ def parse_json_response(output: str) -> dict:
         end = output.rindex("}")
         output = output[start : end + 1]
     return json5.loads(output)
-
-
-def batch_parse_json_response(output: list[str]) -> list[dict]:
-    """Parse a list of JSON responses."""
-    return [parse_json_response(item) for item in output]

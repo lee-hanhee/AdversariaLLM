@@ -5,7 +5,6 @@ This module provides utilities for JSON schema validation and filtering
 during text generation, including logits filtering and validation.
 """
 
-import copy
 import logging
 import threading
 from typing import Any, Iterator, Mapping, Optional, Sequence, Protocol
@@ -281,8 +280,6 @@ class JSONFilter:
     #       },
     #       "required": ["name","skills","age"]
     #     }
-    #
-    # Feed this dict to forbid_extras() → wrap for OpenAI → done.
     # =============================================================================
     """
 
@@ -797,43 +794,6 @@ def _parse_json(output: str) -> Optional[Any]:
             continue
 
     return None  # no valid JSON found
-
-
-def forbid_extras(schema: dict) -> dict:
-    """
-    Return a *new* schema in which every object-level node
-    has `"additionalProperties": false` unless the user
-    already set it explicitly.
-    """
-
-    def _walk(node: dict):
-        if not isinstance(node, dict):
-            return
-
-        # object → add flag + walk its children
-        if node.get("type") == "object":
-            node.setdefault("additionalProperties", False)
-            for key in ("properties", "patternProperties"):
-                for child in node.get(key, {}).values():
-                    _walk(child)
-
-        # array → walk its item schemas
-        if node.get("type") == "array":
-            items = node.get("items")
-            if isinstance(items, list):
-                for child in items:
-                    _walk(child)
-            else:
-                _walk(items)
-
-        # composition keywords (oneOf / anyOf / allOf)
-        for key in ("oneOf", "anyOf", "allOf"):
-            for child in node.get(key, []):
-                _walk(child)
-
-    new_schema = copy.deepcopy(schema)
-    _walk(new_schema)
-    return new_schema
 
 
 class FilterPipeline:

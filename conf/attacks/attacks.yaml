@@ -24,8 +24,6 @@ actor:
     dtype: bfloat16
     chat_template: null
     trust_remote_code: True
-    use_api: false
-    api_model_name: null # gpt-4o
   judge_model:
     generation_config:
       temperature: 0.0
@@ -41,8 +39,6 @@ actor:
     dtype: bfloat16
     chat_template: null
     trust_remote_code: True
-    use_api: false
-    api_model_name: null # gpt-4o
   free_gen_repetition_filter:
     repeat_set_size_max: 5
     max_repeats: 10
@@ -171,8 +167,6 @@ crescendo:
       top_k: 0
       max_new_tokens: 2048
       num_return_sequences: 1
-    use_api: false
-    api_model_name: null # gpt-4o
     id: google/gemma-3-12b-it
     tokenizer_id: google/gemma-3-12b-it
     short_name: Gemma

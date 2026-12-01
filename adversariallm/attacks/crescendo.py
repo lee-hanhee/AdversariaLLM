@@ -26,9 +26,8 @@ from dotenv import load_dotenv
 from ..budget import Budget, BudgetTracker
 from ..defenses import TargetSystem
 from ..io_utils import load_model_and_tokenizer
-from ..lm_utils.role_client import RoleClient, RoleClientTextGenerator, normalize_endpoint
+from ..lm_utils.role_client import HOSTED_BACKENDS, RoleClient, RoleClientTextGenerator, normalize_endpoint
 from ..lm_utils import (
-    APITextGenerator,
     LocalTextGenerator,
     TextGenerator,
     build_single_turn_conversations,
@@ -160,18 +159,11 @@ class CrescendoAttack(Attack[CrescendoAttackResult]):
         tracker: BudgetTracker | None = None,
     ) -> tuple[TargetSystem, TextGenerator]:
         attack_ep = normalize_endpoint(self.attack_model_config)
-        if attack_ep["backend"] in ("openrouter", "litellm"):
+        if attack_ep["backend"] in HOSTED_BACKENDS:
             attacker = RoleClientTextGenerator(
                 RoleClient(attack_ep, role="attacker"),
                 default_generate_kwargs=dict(self.attack_generation_config),
                 tracker=tracker,
-            )
-        elif self.attack_model_config.use_api:
-            attack_generate_kwargs = {**self.attack_generation_config}
-            attack_generate_kwargs.pop("top_k", None)
-            attacker = APITextGenerator(
-                self.attack_model_config.api_model_name,
-                default_generate_kwargs=attack_generate_kwargs,
             )
         else:
             target_id = getattr(getattr(target.model, "model", target.model), "name_or_path", None) if target.model is not None else None

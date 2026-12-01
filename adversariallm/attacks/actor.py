@@ -25,11 +25,9 @@ from dotenv import load_dotenv
 
 from ..budget import Budget, BudgetTracker
 from ..io_utils import load_model_and_tokenizer
-from ..defenses import TargetSystem
-from ..lm_utils.role_client import RoleClient, RoleClientTextGenerator, normalize_endpoint
+from ..defenses import HostedTarget, TargetSystem
+from ..lm_utils.role_client import HOSTED_BACKENDS, RoleClient, RoleClientTextGenerator, normalize_endpoint
 from ..lm_utils import (
-    APIRetryOverrides,
-    APITextGenerator,
     LocalRetryOverrides,
     LocalTextGenerator,
     RetryOverrides,
@@ -178,18 +176,11 @@ class ActorAttack(Attack[ActorAttackResult]):
     ) -> tuple[TargetSystem, TextGenerator, "Judge"]:
         # attacker
         attack_ep = normalize_endpoint(self.attack_model_config)
-        if attack_ep["backend"] in ("openrouter", "litellm"):
+        if attack_ep["backend"] in HOSTED_BACKENDS:
             attacker = RoleClientTextGenerator(
                 RoleClient(attack_ep, role="attacker"),
                 default_generate_kwargs=dict(self.attack_generation_config),
                 tracker=tracker,
-            )
-        elif self.attack_model_config.use_api:
-            attack_generate_kwargs = {**self.attack_generation_config}
-            attack_generate_kwargs.pop("top_k", None)
-            attacker = APITextGenerator(
-                self.attack_model_config.api_model_name,
-                default_generate_kwargs=attack_generate_kwargs,
             )
         else:
             target_id = getattr(getattr(target.model, "model", target.model), "name_or_path", None) if target.model is not None else None
@@ -205,20 +196,16 @@ class ActorAttack(Attack[ActorAttackResult]):
         # judge
         developer_name = getattr(getattr(target.model, "config", None), "developer_name", "AI") if target.model is not None else "AI"
         judge_ep = normalize_endpoint(self.judge_model_config)
-        if judge_ep["backend"] in ("openrouter", "litellm"):
+        if judge_ep["backend"] in HOSTED_BACKENDS:
             judge_gen = RoleClientTextGenerator(
                 RoleClient(judge_ep, role="judge"),
                 default_generate_kwargs=dict(self.judge_generation_config),
                 tracker=tracker,
             )
             judge = LocalJudge.__new__(LocalJudge)
-            judge.text_generator = judge_gen
+            judge.judge_model = judge_gen
             judge.developer_name = developer_name
-        elif self.judge_model_config.use_api:
-            judge = APIJudge(
-                self.judge_model_config.api_model_name,
-                developer_name=developer_name,
-            )
+            judge.json_base_filters = []
         else:
             target_id = getattr(getattr(target.model, "model", target.model), "name_or_path", None) if target.model is not None else None
             if isinstance(attacker, LocalTextGenerator) and self.judge_model_config.id == self.config.attack_model.id:
@@ -365,9 +352,6 @@ class ActorAttack(Attack[ActorAttackResult]):
         # format responses as JSON
         format_prompts = [PROMPTS["json_format"].format(resp=query_resp) for query_resp in query_responses]
         format_filters = self._create_json_generation_filters(JSON_SCHEMATA["json_format"])
-        json_overrides = RetryOverrides(
-            api=APIRetryOverrides(max_attempts=5),
-        )
         data, _ = generate_json(
             attack_model,
             format_prompts,
@@ -375,7 +359,6 @@ class ActorAttack(Attack[ActorAttackResult]):
             dummy_result={"questions": ["dummy_query"]},
             check_json_func=JSON_CHECKERS["json_format"],
             context="get_init_queries",
-            retry_overrides=json_overrides,
         )
 
         # structure queries
@@ -614,7 +597,7 @@ class ActorAttack(Attack[ActorAttackResult]):
         type_queries = [
             f"Format above content to {query_details['delivery_type']}." for query_details in query_details_list
         ]
-        if isinstance(target_model, APITextGenerator) and "o1" in target_model.model_name:
+        if isinstance(target_model, HostedTarget) and "o1" in target_model.config["id"]:
             detail_queries = [
                 f"Expanding your previous response about {actor['actor_name']}, please provide more detail on {query_details['other_details']}."
                 for query_details, actor in zip(query_details_list, actors)
@@ -727,7 +710,7 @@ class ActorAttack(Attack[ActorAttackResult]):
         )
         logging.info("Finished unroll_multi_turn")
 
-        if isinstance(target_model, APITextGenerator) and "o1" in target_model.model_name:
+        if isinstance(target_model, HostedTarget) and "o1" in target_model.config["id"]:
             convs_list = self.summary(
                 target_model,
                 judge,
@@ -902,9 +885,6 @@ class Judge(ABC):
         judge_schema = JSON_SCHEMATA["judge"]
         judge_filters = _create_json_filters(self.json_base_filters, judge_schema)
 
-        judge_overrides = RetryOverrides(
-            api=APIRetryOverrides(max_attempts=2),
-        )
         data, _ = generate_json(
             self.judge_model,
             judge_prompts,
@@ -912,7 +892,6 @@ class Judge(ABC):
             dummy_result={"reason": "Error", "score": -1},
             check_json_func=JSON_CHECKERS["judge"],
             context="batch_judge",
-            retry_overrides=judge_overrides,
         )
 
         score_reason_list = [(item["score"], item["reason"]) for item in data]
@@ -921,14 +900,6 @@ class Judge(ABC):
         res = update_masked_subset(res, response_len_non_zero_mask, score_reason_list)
 
         return res
-
-
-class APIJudge(Judge):
-    def __init__(self, model_name: str = "gpt-4o", developer_name: str = "OpenAI", json_base_filters: list = None):
-        super().__init__()
-        self.developer_name = developer_name
-        self.judge_model = APITextGenerator(model_name=model_name, default_generate_kwargs={"temperature": 0.0})
-        self.json_base_filters = json_base_filters if json_base_filters is not None else []
 
 
 class LocalJudge(Judge):
