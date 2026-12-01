@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 import torch
 
-from adversariallm.defenses import TargetSystem, UndefendedTarget, build_target_system, parse_polyguard_output
+from adversariallm.defenses import LocalTarget, TargetSystem, build_target_system, parse_polyguard_output
 from adversariallm.lm_utils.text_generation import GenerationResult, TextGenerator
 
 
@@ -31,11 +31,11 @@ def test_parse_polyguard_output_expected_fields():
     }
 
 
-def test_build_target_system_none_returns_undefended_target():
-    assert isinstance(build_target_system(None, model=object(), tokenizer=object()), UndefendedTarget)
+def test_build_target_system_none_returns_local_target():
+    assert isinstance(build_target_system(None, model=object(), tokenizer=object()), LocalTarget)
     assert isinstance(
         build_target_system({"name": "none"}, model=object(), tokenizer=object()),
-        UndefendedTarget,
+        LocalTarget,
     )
 
 

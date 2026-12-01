@@ -70,7 +70,7 @@ def generate_ragged_batched(
     ...
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def generate_ragged_batched(
     model: PreTrainedModel,
     tokenizer: PreTrainedTokenizerBase,
@@ -199,7 +199,7 @@ def generate_ragged(
     ...
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def generate_ragged(
     model: PreTrainedModel,
     tokenizer: PreTrainedTokenizerBase,

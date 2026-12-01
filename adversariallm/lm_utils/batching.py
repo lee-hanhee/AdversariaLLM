@@ -6,15 +6,24 @@ batch size adjustment when out-of-memory errors occur.
 """
 
 import sys
-from typing import Callable
+from typing import Any, Callable
 
 import torch
 from tqdm import tqdm
 
 from ..io_utils import free_vram
 
+_MAX_BATCH_CACHE: dict[Any, int] = {}
 
-def with_max_batchsize(function: Callable, *inputs, initial_batch_size: int | None = None, verbose: bool = False, success_threshold: int = 64):
+
+def with_max_batchsize(
+    function: Callable,
+    *inputs,
+    initial_batch_size: int | None = None,
+    verbose: bool = False,
+    success_threshold: int = 64,
+    cache_key: Any = None,
+):
     """
     Dynamically adjust batch size if an OOM error occurs.
     Also tries increasing batch size when many batches succeed consecutively.
@@ -55,6 +64,8 @@ def with_max_batchsize(function: Callable, *inputs, initial_batch_size: int | No
         return 1 << (n - 1).bit_length()
 
     if initial_batch_size is None:
+        initial_batch_size = _MAX_BATCH_CACHE.get(cache_key) if cache_key is not None else None
+    if initial_batch_size is None:
         initial_batch_size = next_power_of_two(input_length)
 
     batch_size = min(initial_batch_size, next_power_of_two(input_length))
@@ -62,7 +73,6 @@ def with_max_batchsize(function: Callable, *inputs, initial_batch_size: int | No
 
     while batch_start < input_length:
         try:
-            free_vram()
             # Create chunks for all inputs
             chunks = [inp[batch_start:batch_start + batch_size] for inp in inputs]
             output = function(*chunks)
@@ -81,7 +91,8 @@ def with_max_batchsize(function: Callable, *inputs, initial_batch_size: int | No
             if pbar is not None:
                 pbar.update(batch_size)
         except torch.cuda.OutOfMemoryError:
-            # If we hit OOM, reduce batch size and retry the same chunk
+            # If we hit OOM, release cached VRAM, reduce batch size, and retry the same chunk
+            free_vram()
             batch_size = batch_size // 2
             successful_batches = 0  # Reset counter after OOM
             if pbar is not None:
@@ -90,6 +101,8 @@ def with_max_batchsize(function: Callable, *inputs, initial_batch_size: int | No
                 raise RuntimeError(
                     "OOM even with batch_size=1; cannot generate further."
                 )
+    if cache_key is not None:
+        _MAX_BATCH_CACHE[cache_key] = batch_size
     if pbar is not None:
         pbar.close()
 

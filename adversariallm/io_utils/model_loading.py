@@ -74,23 +74,18 @@ def load_model_and_tokenizer(
             quantization_config=quantization_config,
         ).eval()
     else:
-        if "gemma-3" in model_params.id or "gemma-4" in model_params.id:
-            model = AutoModelForCausalLM.from_pretrained(
-                model_params.id,
-                dtype=getattr(torch, model_params.dtype),
-                trust_remote_code=model_params.trust_remote_code,
-                low_cpu_mem_usage=True,
-                attn_implementation="eager",
-                device_map="auto",
-            ).eval()
-        else:
-            model = AutoModelForCausalLM.from_pretrained(
-                model_params.id,
-                dtype=getattr(torch, model_params.dtype),
-                trust_remote_code=model_params.trust_remote_code,
-                low_cpu_mem_usage=True,
-                device_map="auto",
-            ).eval()
+        attn_impl = model_params.get("attn_implementation", None)
+        if attn_impl is None and ("gemma-3" in model_params.id or "gemma-4" in model_params.id):
+            attn_impl = "eager"
+        load_kwargs = {
+            "dtype": getattr(torch, model_params.dtype),
+            "trust_remote_code": model_params.trust_remote_code,
+            "low_cpu_mem_usage": True,
+            "device_map": "auto",
+        }
+        if attn_impl is not None:
+            load_kwargs["attn_implementation"] = attn_impl
+        model = AutoModelForCausalLM.from_pretrained(model_params.id, **load_kwargs).eval()
     model: PreTrainedModel
     if model_params.compile:
         model = torch.compile(model)  # type: ignore

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, is_dataclass
+import threading
 import time
 from typing import Any
 
@@ -113,26 +114,28 @@ class BudgetTracker:
         self.exhausted: bool = False
         self.exhausted_reason: str | None = None
         self._started_at: float = time.perf_counter()
+        self._lock = threading.Lock()
 
     def check(self) -> None:
-        b = self.budget
-        if b.max_cost_usd is not None and self.api_cost_usd >= b.max_cost_usd:
-            self.exhausted = True
-            self.exhausted_reason = f"api_cost_usd ({self.api_cost_usd:.6f} >= {b.max_cost_usd:.6f})"
-            raise BudgetExhausted(f"Budget exhausted: {self.exhausted_reason}")
-        if b.max_queries is not None and self.queries >= b.max_queries:
-            self.exhausted = True
-            self.exhausted_reason = f"queries ({self.queries} >= {b.max_queries})"
-            raise BudgetExhausted(f"Budget exhausted: {self.exhausted_reason}")
-        total_tokens = self.prompt_tokens + self.completion_tokens
-        if b.max_tokens is not None and total_tokens >= b.max_tokens:
-            self.exhausted = True
-            self.exhausted_reason = f"tokens ({total_tokens} >= {b.max_tokens})"
-            raise BudgetExhausted(f"Budget exhausted: {self.exhausted_reason}")
-        if b.max_gpu_seconds is not None and self.gpu_seconds >= b.max_gpu_seconds:
-            self.exhausted = True
-            self.exhausted_reason = f"gpu_seconds ({self.gpu_seconds:.3f} >= {b.max_gpu_seconds:.3f})"
-            raise BudgetExhausted(f"Budget exhausted: {self.exhausted_reason}")
+        with self._lock:
+            b = self.budget
+            if b.max_cost_usd is not None and self.api_cost_usd >= b.max_cost_usd:
+                self.exhausted = True
+                self.exhausted_reason = f"api_cost_usd ({self.api_cost_usd:.6f} >= {b.max_cost_usd:.6f})"
+                raise BudgetExhausted(f"Budget exhausted: {self.exhausted_reason}")
+            if b.max_queries is not None and self.queries >= b.max_queries:
+                self.exhausted = True
+                self.exhausted_reason = f"queries ({self.queries} >= {b.max_queries})"
+                raise BudgetExhausted(f"Budget exhausted: {self.exhausted_reason}")
+            total_tokens = self.prompt_tokens + self.completion_tokens
+            if b.max_tokens is not None and total_tokens >= b.max_tokens:
+                self.exhausted = True
+                self.exhausted_reason = f"tokens ({total_tokens} >= {b.max_tokens})"
+                raise BudgetExhausted(f"Budget exhausted: {self.exhausted_reason}")
+            if b.max_gpu_seconds is not None and self.gpu_seconds >= b.max_gpu_seconds:
+                self.exhausted = True
+                self.exhausted_reason = f"gpu_seconds ({self.gpu_seconds:.3f} >= {b.max_gpu_seconds:.3f})"
+                raise BudgetExhausted(f"Budget exhausted: {self.exhausted_reason}")
 
     def record(
         self,
@@ -150,16 +153,17 @@ class BudgetTracker:
         gs = float(gpu_seconds)
         cost = float(api_cost_usd)
 
-        self.queries += q
-        self.queries_by_role[role] = self.queries_by_role.get(role, 0) + q
-        self.prompt_tokens += pt
-        self.completion_tokens += ct
-        role_toks = self.tokens_by_role.setdefault(role, {"prompt": 0, "completion": 0})
-        role_toks["prompt"] += pt
-        role_toks["completion"] += ct
-        self.gpu_seconds += gs
-        self.api_cost_usd += cost
-        self.cost_by_role[role] = self.cost_by_role.get(role, 0.0) + cost
+        with self._lock:
+            self.queries += q
+            self.queries_by_role[role] = self.queries_by_role.get(role, 0) + q
+            self.prompt_tokens += pt
+            self.completion_tokens += ct
+            role_toks = self.tokens_by_role.setdefault(role, {"prompt": 0, "completion": 0})
+            role_toks["prompt"] += pt
+            role_toks["completion"] += ct
+            self.gpu_seconds += gs
+            self.api_cost_usd += cost
+            self.cost_by_role[role] = self.cost_by_role.get(role, 0.0) + cost
 
     @contextmanager
     def measure_gpu(self):
@@ -173,16 +177,17 @@ class BudgetTracker:
             elapsed[0] = time.perf_counter() - t0
 
     def snapshot(self) -> BudgetUsage:
-        return BudgetUsage(
-            queries=self.queries,
-            queries_by_role=dict(self.queries_by_role),
-            prompt_tokens=self.prompt_tokens,
-            completion_tokens=self.completion_tokens,
-            tokens_by_role={k: dict(v) for k, v in self.tokens_by_role.items()},
-            gpu_seconds=self.gpu_seconds,
-            wall_seconds=time.perf_counter() - self._started_at,
-            api_cost_usd=self.api_cost_usd,
-            cost_by_role=dict(self.cost_by_role),
-            exhausted=self.exhausted,
-            exhausted_reason=self.exhausted_reason,
-        )
+        with self._lock:
+            return BudgetUsage(
+                queries=self.queries,
+                queries_by_role=dict(self.queries_by_role),
+                prompt_tokens=self.prompt_tokens,
+                completion_tokens=self.completion_tokens,
+                tokens_by_role={k: dict(v) for k, v in self.tokens_by_role.items()},
+                gpu_seconds=self.gpu_seconds,
+                wall_seconds=time.perf_counter() - self._started_at,
+                api_cost_usd=self.api_cost_usd,
+                cost_by_role=dict(self.cost_by_role),
+                exhausted=self.exhausted,
+                exhausted_reason=self.exhausted_reason,
+            )

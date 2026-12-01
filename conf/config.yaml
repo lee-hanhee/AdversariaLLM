@@ -19,6 +19,9 @@ name: testing
 save_dir: ${root_dir}/outputs/  # self-contained experiment directories
 experiment_name: null           # optional explicit directory name under save_dir
 chunk_size: null                # optional incremental checkpoint size (prompts per save)
+max_concurrency: 1              # prompt-level parallelism for hosted / SGLang / vLLM targets
+judge_batch_size: 256           # cross-prompt batch size for JudgeZoo scoring
+fast_kernels: false             # when true, disable deterministic kernel locks & allow SDPA/FA2
 seed: 0                         # experiment-level default seed
 save_traces: false              # when true, write detailed per-prompt traces/prompt_NNNN.json
 record_failures: false          # when true with chunk_size=1, save failed prompts for `adversariallm retry`

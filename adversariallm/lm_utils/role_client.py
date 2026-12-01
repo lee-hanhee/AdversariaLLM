@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, is_dataclass
 import os
 from pathlib import Path
+import time
 from typing import Any
 
 from dotenv import load_dotenv
+import httpx
 from omegaconf import OmegaConf
 from openai import OpenAI
 
@@ -15,7 +18,8 @@ from ..budget import BudgetTracker, compute_cost_usd
 from ..types import Conversation
 
 
-VALID_BACKENDS = ("local", "openrouter", "litellm")
+HOSTED_BACKENDS = ("openrouter", "litellm", "openai_compat")
+VALID_BACKENDS = ("local", *HOSTED_BACKENDS)
 
 
 def normalize_endpoint(cfg: Any) -> dict[str, Any]:
@@ -47,6 +51,10 @@ def validate_endpoint(cfg: Any, role: str) -> dict[str, Any]:
             raise ValueError(f"{role} requires an explicit provider for backend={backend!r}.")
     if backend == "openrouter" and data.get("base_url"):
         raise ValueError("OpenRouter transport uses only https://openrouter.ai/api/v1.")
+    if backend == "openai_compat":
+        base_url = data.get("base_url")
+        if not isinstance(base_url, str) or not base_url.strip() or base_url == "???":
+            raise ValueError(f"{role} requires an explicit base_url for backend='openai_compat'.")
     return data
 
 
@@ -98,6 +106,8 @@ class RoleClient:
         self.backend: str = self.config["backend"]
         self.model_id: str = self.config["id"]
         self.provider: str | None = self.config.get("provider")
+        self.base_url: str | None = self.config.get("base_url")
+        self.max_concurrency: int = max(1, int(self.config.get("max_concurrency", 32)))
         self.input_per_1m: float | None = self.config.get("cost_per_1m_input_tokens")
         self.output_per_1m: float | None = self.config.get("cost_per_1m_output_tokens")
 
@@ -106,17 +116,38 @@ class RoleClient:
         self._local_tokenizer = local_tokenizer
         self._local_generator = None
 
-        if self.backend == "openrouter" and self._client is None:
-            load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=False)
-            api_key = os.getenv("OPENROUTER_API_KEY")
-            if not api_key:
-                raise ValueError("OPENROUTER_API_KEY is required for backend='openrouter'.")
-            self._client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=api_key)
+        if self.backend in ("openrouter", "openai_compat") and self._client is None:
+            pool_limit = max(32, self.max_concurrency)
+            http_client = httpx.Client(
+                limits=httpx.Limits(max_connections=pool_limit, max_keepalive_connections=pool_limit),
+            )
+            if self.backend == "openrouter":
+                load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=False)
+                api_key = os.getenv("OPENROUTER_API_KEY")
+                if not api_key:
+                    raise ValueError("OPENROUTER_API_KEY is required for backend='openrouter'.")
+                self._client = OpenAI(
+                    base_url="https://openrouter.ai/api/v1",
+                    api_key=api_key,
+                    http_client=http_client,
+                )
+            else:
+                api_key = self.config.get("api_key")
+                if not api_key and self.config.get("api_key_env"):
+                    load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=False)
+                    api_key = os.getenv(self.config["api_key_env"])
+                self._client = OpenAI(
+                    base_url=self.base_url,
+                    api_key=api_key or "EMPTY",
+                    http_client=http_client,
+                )
 
     @property
     def endpoint_label(self) -> str:
         if self.backend == "openrouter":
             return str(getattr(self._client, "base_url", "https://openrouter.ai/api/v1"))
+        if self.backend == "openai_compat":
+            return str(getattr(self._client, "base_url", self.base_url))
         if self.backend == "litellm":
             return "litellm://router"
         return f"local://{self.model_id}"
@@ -145,6 +176,8 @@ class RoleClient:
                     "require_parameters": True,
                 }
             }
+        elif self.backend == "openai_compat":
+            routed["model"] = self.model_id
         return routed
 
     def _compute_response_cost(self, response: Any, usage: dict[str, Any]) -> float:
@@ -181,9 +214,9 @@ class RoleClient:
             for key in ("temperature", "top_p", "top_k", "num_return_sequences"):
                 if key in kwargs and kwargs[key] is not None:
                     local_kwargs[key] = kwargs[key]
-            t0 = __import__("time").perf_counter()
+            t0 = time.perf_counter()
             res = gen.generate([messages], **local_kwargs)
-            gpu_seconds = __import__("time").perf_counter() - t0
+            gpu_seconds = time.perf_counter() - t0
             text = res.gen[0][0] if res.gen and res.gen[0] else ""
             prompt_tokens = len(res.input_ids[0]) if res.input_ids else 0
             completion_tokens = len(self._local_tokenizer.encode(text, add_special_tokens=False))
@@ -213,7 +246,7 @@ class RoleClient:
             )
 
         routed = self._route_kwargs({"messages": messages, **kwargs})
-        if self.backend == "openrouter":
+        if self.backend in ("openrouter", "openai_compat"):
             response = self._client.chat.completions.create(**routed)
         else:
             if self._client is not None:
@@ -247,6 +280,31 @@ class RoleClient:
         }
         return ChatResponse(text=text, cost_usd=cost, metadata=metadata, raw_response=response)
 
+    def chat_batch(
+        self,
+        convs: list[Conversation],
+        *,
+        n: int = 1,
+        max_concurrency: int | None = None,
+        tracker: BudgetTracker | None = None,
+        **kwargs: Any,
+    ) -> list[list[ChatResponse]]:
+        """Execute (len(convs) * n) chat calls concurrently while preserving [conv_idx][choice_idx] order."""
+        if not convs:
+            return []
+        tasks = [(ci, mi, conv) for ci, conv in enumerate(convs) for mi in range(n)]
+        workers = self.max_concurrency if max_concurrency is None else max(1, int(max_concurrency))
+        if self.backend == "local" or workers <= 1 or len(tasks) <= 1:
+            flat = [self.chat(conv, tracker=tracker, **kwargs) for _, _, conv in tasks]
+        else:
+            with ThreadPoolExecutor(max_workers=min(workers, len(tasks))) as pool:
+                futures = [pool.submit(self.chat, conv, tracker=tracker, **kwargs) for _, _, conv in tasks]
+                flat = [f.result() for f in futures]
+        rows: list[list[ChatResponse]] = [[] for _ in convs]
+        for (ci, _, _), resp in zip(tasks, flat):
+            rows[ci].append(resp)
+        return rows
+
     def embed(
         self,
         inputs: str | list[str],
@@ -260,7 +318,7 @@ class RoleClient:
             raise ValueError("Local embedding backend is not supported by RoleClient; use openrouter or litellm.")
 
         routed = self._route_kwargs({"input": inputs, **kwargs})
-        if self.backend == "openrouter" or self._client is not None:
+        if self.backend in ("openrouter", "openai_compat") or self._client is not None:
             response = self._client.embeddings.create(**routed)
         else:
             import litellm
@@ -329,8 +387,6 @@ class RoleClientTextGenerator:
         if top_p is not None:
             merged["top_p"] = top_p
         n = num_return_sequences or merged.pop("num_return_sequences", 1) or 1
-        gen: list[list[str]] = []
-        for conv in convs:
-            row = [self.role_client.chat(conv, tracker=self.tracker, **merged).text or "" for _ in range(n)]
-            gen.append(row)
+        batch = self.role_client.chat_batch(convs, n=n, tracker=self.tracker, **merged)
+        gen = [[r.text or "" for r in row] for row in batch]
         return GenerationResult(gen=gen, input_ids=None)

@@ -3,6 +3,11 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+import importlib.util
+from pathlib import Path
+import sys
+import threading
+import types
 from typing import Any, ClassVar, Literal
 
 import torch
@@ -21,6 +26,50 @@ class DefenseDecision:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
+def stub_module(name: str, **attrs: Any) -> types.ModuleType:
+    """Create a lightweight in-memory module stub with the given attributes."""
+    mod = types.ModuleType(name)
+    for k, v in attrs.items():
+        setattr(mod, k, v)
+    return mod
+
+
+@contextmanager
+def temporary_sys_modules(stubs: dict[str, Any], *, extra_restore: tuple[str, ...] = ()):
+    """Temporarily install module stubs into sys.modules and restore originals on exit."""
+    keys = list(dict.fromkeys([*stubs.keys(), *extra_restore]))
+    saved = {name: sys.modules.get(name) for name in keys}
+    sys.modules.update(stubs)
+    try:
+        yield
+    finally:
+        for name, prev in saved.items():
+            if prev is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = prev
+
+
+def load_vendored_module(
+    module_name: str,
+    path: Path,
+    *,
+    package: str | None = None,
+    register: bool = False,
+) -> types.ModuleType:
+    """Load a verbatim vendored Python file via spec_from_file_location."""
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load vendored module {module_name!r} from {path}")
+    mod = importlib.util.module_from_spec(spec)
+    if package is not None:
+        mod.__package__ = package
+    if register:
+        sys.modules[module_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 class TargetSystem(ABC):
     """Unified runtime interface for local HF models, hosted APIs, and runtime defenses."""
 
@@ -34,7 +83,20 @@ class TargetSystem(ABC):
     ) -> None:
         self.model = model
         self.tokenizer = tokenizer
-        self.budget_tracker: BudgetTracker | None = None
+        self._budget_local = threading.local()
+
+    @property
+    def budget_tracker(self) -> BudgetTracker | None:
+        local = self.__dict__.get("_budget_local")
+        return getattr(local, "tracker", None) if local is not None else None
+
+    @budget_tracker.setter
+    def budget_tracker(self, tracker: BudgetTracker | None) -> None:
+        local = self.__dict__.get("_budget_local")
+        if local is None:
+            local = threading.local()
+            self._budget_local = local
+        local.tracker = tracker
 
     @contextmanager
     def track_budget(self, tracker: BudgetTracker | None):
@@ -230,11 +292,8 @@ class LocalTarget(TargetSystem):
         )
 
 
-UndefendedTarget = LocalTarget
-
-
 class HostedTarget(TargetSystem):
-    """Black-box TargetSystem backed by RoleClient (openrouter or litellm)."""
+    """Black-box TargetSystem backed by RoleClient (openrouter, litellm, or openai_compat)."""
 
     NAME = "hosted"
     access = "black_box"
@@ -244,7 +303,15 @@ class HostedTarget(TargetSystem):
         self.role_client = RoleClient(model_params, role="target", client=client)
         self.config = self.role_client.config
         self.client = self.role_client._client
-        self.last_responses: list[dict[str, Any]] = []
+        self._responses_local = threading.local()
+
+    @property
+    def last_responses(self) -> list[dict[str, Any]]:
+        return getattr(self._responses_local, "last_responses", [])
+
+    @last_responses.setter
+    def last_responses(self, value: list[dict[str, Any]]) -> None:
+        self._responses_local.last_responses = value
 
     @classmethod
     def from_config(
@@ -282,14 +349,11 @@ class HostedTarget(TargetSystem):
         if top_p is not None:
             call_kwargs["top_p"] = top_p
 
-        gen: list[list[str]] = []
-        self.last_responses = []
-        for conv in convs:
-            msgs = conv[:-1] if (conv and conv[-1].get("role") == "assistant" and conv[-1].get("content") == "") else conv
-            row: list[str] = []
-            for _ in range(n):
-                resp = self.role_client.chat(msgs, tracker=self.budget_tracker, **call_kwargs)
-                self.last_responses.append(resp.metadata)
-                row.append(resp.text or "")
-            gen.append(row)
+        trimmed = [
+            conv[:-1] if (conv and conv[-1].get("role") == "assistant" and conv[-1].get("content") == "") else conv
+            for conv in convs
+        ]
+        batch = self.role_client.chat_batch(trimmed, n=n, tracker=self.budget_tracker, **call_kwargs)
+        self.last_responses = [resp.metadata for row in batch for resp in row]
+        gen = [[resp.text or "" for resp in row] for row in batch]
         return GenerationResult(gen=gen, input_ids=None)

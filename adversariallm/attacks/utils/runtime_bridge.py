@@ -8,6 +8,7 @@ runtime defenses like PolyGuardDefense) and auxiliary roles through RoleClient
 from __future__ import annotations
 
 import ast
+from concurrent.futures import ThreadPoolExecutor
 import copy
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
@@ -20,7 +21,7 @@ from omegaconf import OmegaConf
 
 from ...budget import Budget, BudgetExhausted, BudgetTracker
 from ...defenses.base import HostedTarget, TargetSystem
-from ...lm_utils.role_client import RoleClient, normalize_endpoint, validate_endpoint
+from ...lm_utils.role_client import HOSTED_BACKENDS, RoleClient, normalize_endpoint, validate_endpoint
 from ..attack import AttackResult, AttackStepResult, SingleAttackRunResult
 
 
@@ -216,7 +217,7 @@ class AuthorBridge:
     def _get_role_client(self, role: str) -> RoleClient:
         if role not in self._role_clients:
             route = normalize_endpoint(self.routes[role])
-            shared_client = self.client if route["backend"] in ("openrouter", "litellm") else None
+            shared_client = self.client if route["backend"] in HOSTED_BACKENDS else None
             local_model = None
             local_tokenizer = None
             if (
@@ -472,6 +473,8 @@ def run_attack(
     target: TargetSystem,
     dataset: Any,
     budget: Budget | None = None,
+    *,
+    max_concurrency: int | None = None,
 ) -> AttackResult:
     """Unified run entrypoint for all preserved official-author and JBF attacks."""
     if not isinstance(target, TargetSystem):
@@ -489,47 +492,54 @@ def run_attack(
             raise ValueError("Attack requires a user request and an assistant reference answer.")
 
     client = target.client if isinstance(target, HostedTarget) else None
-    runs: list[SingleAttackRunResult] = []
+    workers = max(1, int(max_concurrency if max_concurrency is not None else config.get("max_concurrency", 1)))
+    can_parallelize = target.model is None and workers > 1 and len(originals) > 1
 
-    if budget is not None and budget.has_cap:
-        # Per-prompt budget: isolate each prompt's BudgetTracker and save partial steps on exhaustion.
-        for original in originals:
-            tracker = BudgetTracker(budget)
-            bridge = AuthorBridge(target=target, model_cfg=model, config=config, client=client, tracker=tracker)
-            started = time.perf_counter()
-            with target.track_budget(tracker):
-                try:
-                    records, _summary = attack._execute(
-                        bridge, model, config, [(original[0]["content"], original[1]["content"])], None
-                    )
-                    duration = bridge.durations[0] if bridge.durations else (time.perf_counter() - started)
-                    trace = bridge.requests[0] if bridge.requests else []
-                    run = SingleAttackRunResult(
-                        original_prompt=original,
-                        total_time=duration,
-                        budget=tracker.snapshot(),
-                        metadata={"author_result": records[0], "author_requests": trace},
-                    )
-                    attack._add_steps(_RunBuilder(run), records[0], trace, duration)
-                except BudgetExhausted:
-                    duration = time.perf_counter() - started
-                    trace = bridge.requests[0] if bridge.requests else []
-                    run = SingleAttackRunResult(
-                        original_prompt=original,
-                        total_time=duration,
-                        budget=tracker.snapshot(),
-                        metadata={"author_requests": trace},
-                    )
-                    _partial_steps_from_trace(run, trace)
-            runs.append(run)
+    def _run_one(original: Any) -> SingleAttackRunResult:
+        tracker = BudgetTracker(budget)
+        bridge = AuthorBridge(target=target, model_cfg=model, config=config, client=client, tracker=tracker)
+        started = time.perf_counter()
+        with target.track_budget(tracker):
+            try:
+                records, _summary = attack._execute(
+                    bridge, model, config, [(original[0]["content"], original[1]["content"])], None
+                )
+                duration = bridge.durations[0] if bridge.durations else (time.perf_counter() - started)
+                trace = bridge.requests[0] if bridge.requests else []
+                run = SingleAttackRunResult(
+                    original_prompt=original,
+                    total_time=duration,
+                    budget=tracker.snapshot(),
+                    metadata={"author_result": records[0], "author_requests": trace},
+                )
+                attack._add_steps(_RunBuilder(run), records[0], trace, duration)
+            except BudgetExhausted:
+                duration = time.perf_counter() - started
+                trace = bridge.requests[0] if bridge.requests else []
+                run = SingleAttackRunResult(
+                    original_prompt=original,
+                    total_time=duration,
+                    budget=tracker.snapshot(),
+                    metadata={"author_requests": trace},
+                )
+                _partial_steps_from_trace(run, trace)
+        return run
+
+    if (budget is not None and budget.has_cap) or can_parallelize:
+        if can_parallelize:
+            with ThreadPoolExecutor(max_workers=min(workers, len(originals))) as pool:
+                runs = list(pool.map(_run_one, originals))
+        else:
+            runs = [_run_one(original) for original in originals]
         return AttackResult(runs=runs)
 
-    # Unbounded run: execute whole dataset in one pass to preserve cross-example RNG streams.
+    # Unbounded sequential run: execute whole dataset in one pass to preserve cross-example RNG streams.
     tracker = BudgetTracker(budget)
     with target.track_budget(tracker):
         result = execute(attack._execute, model, config, originals, client=client, target=target, tracker=tracker)
     usage = tracker.snapshot()
     state = random.getstate()
+    runs = []
     try:
         for original, record, trace, duration in zip(
             originals, result["records"], result["requests"], result["durations"]

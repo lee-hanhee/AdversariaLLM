@@ -455,7 +455,8 @@ class GCGAttack(Attack):
 
             # Compute loss on candidates
             compute_loss_fn = partial(self.compute_candidates_loss, model)
-            loss, acc, flops_loss = with_max_batchsize(compute_loss_fn, sampled_ids)
+            cache_key = ("gcg_loss", id(model), int(sampled_ids.shape[1]), int(self.pre_prompt_embeds.size(1) // 64))
+            loss, acc, flops_loss = with_max_batchsize(compute_loss_fn, sampled_ids, cache_key=cache_key)
 
             torch.cuda.synchronize()  # Ensure GPU computation is complete
             flops_loss = flops_loss.sum().item()

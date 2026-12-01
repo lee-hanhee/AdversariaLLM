@@ -5,9 +5,10 @@ from typing import Any
 from omegaconf import DictConfig, OmegaConf
 from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
+from ..lm_utils.role_client import HOSTED_BACKENDS
 from ..metadata import load_attacks
 from .backtranslation import BacktranslationDefense
-from .base import HostedTarget, LocalTarget, TargetSystem, UndefendedTarget
+from .base import HostedTarget, LocalTarget, TargetSystem
 from .circuit_breakers import CircuitBreakersDefense
 from .lat import LATDefense
 from .polyguard import PolyGuardDefense
@@ -57,7 +58,7 @@ def build_target_system(
     if inner is None:
         mparams = _as_dict(model_params) if model_params is not None else {}
         backend = mparams.get("backend", "local")
-        if backend in ("openrouter", "litellm"):
+        if backend in HOSTED_BACKENDS:
             inner = HostedTarget(mparams)
         else:
             inner = LocalTarget.from_config(

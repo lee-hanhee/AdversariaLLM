@@ -218,6 +218,20 @@ def _split_trace(run_dict: dict[str, Any]) -> tuple[dict[str, Any], dict[str, An
     return run_dict, (trace or None)
 
 
+def _prompt_index_entry(doc: dict[str, Any]) -> dict[str, Any]:
+    """Extract compact summary/fingerprint fields from one prompt_NNNN.json payload."""
+    b = doc.get("budget") or {}
+    return {
+        "status": doc.get("status", "ok"),
+        "original_prompt": doc.get("original_prompt"),
+        "queries": int(b.get("queries", 0)),
+        "prompt_tokens": int(b.get("prompt_tokens", 0)),
+        "completion_tokens": int(b.get("completion_tokens", 0)),
+        "gpu_seconds": float(b.get("gpu_seconds", 0.0)),
+        "api_cost_usd": float(b.get("api_cost_usd", 0.0)),
+    }
+
+
 class Experiment:
     """Handle for a single self-contained experiment directory."""
 
@@ -230,6 +244,14 @@ class Experiment:
         self.judges_dir = self.dir / "judges"
         self.history_dir = self.dir / "history"
         self._metadata = metadata
+        self._prompt_index: dict[int, dict[str, Any]] | None = None
+        self._prompt_index_stamp: tuple[int, int] | None = None
+        self._index_lock = threading.Lock()
+
+    def _outputs_stamp(self) -> tuple[int, int]:
+        out_ns = self.outputs_dir.stat().st_mtime_ns if self.outputs_dir.is_dir() else 0
+        run_ns = self.run_path.stat().st_mtime_ns if self.run_path.is_file() else 0
+        return (out_ns, run_ns)
 
     @property
     def metadata(self) -> dict[str, Any]:
@@ -290,7 +312,10 @@ class Experiment:
         if extra_metadata:
             meta.update(extra_metadata)
         atomic_write_json(run_path, meta)
-        return cls(exp_dir, metadata=meta)
+        exp = cls(exp_dir, metadata=meta)
+        exp._prompt_index = {}
+        exp._prompt_index_stamp = exp._outputs_stamp()
+        return exp
 
     @classmethod
     def open(cls, path: str | Path) -> "Experiment":
@@ -321,23 +346,26 @@ class Experiment:
             return []
         return sorted(self.outputs_dir.glob("prompt_*.json"))
 
-    def completed_indices(self) -> set[int]:
-        """Prompt indices that finished with status != 'failed' (ok or budget_exhausted)."""
-        done: set[int] = set()
-        for p in self._all_prompt_paths():
-            doc = json.loads(p.read_text(encoding="utf-8"))
-            if doc.get("status", "ok") != "failed":
-                done.add(parse_prompt_idx(p))
-        return done
+    def _ensure_prompt_index(self, *, rebuild: bool = False) -> dict[int, dict[str, Any]]:
+        stamp = self._outputs_stamp()
+        if self._prompt_index is None or rebuild or self._prompt_index_stamp != stamp:
+            index: dict[int, dict[str, Any]] = {}
+            for p in self._all_prompt_paths():
+                doc = json.loads(p.read_text(encoding="utf-8"))
+                index[parse_prompt_idx(p)] = _prompt_index_entry(doc)
+            self._prompt_index = index
+            self._prompt_index_stamp = stamp
+        return self._prompt_index
 
-    def failed_indices(self) -> set[int]:
+    def completed_indices(self, *, rebuild: bool = False) -> set[int]:
+        """Prompt indices that finished with status != 'failed' (ok or budget_exhausted)."""
+        index = self._ensure_prompt_index(rebuild=rebuild)
+        return {idx for idx, entry in index.items() if entry["status"] != "failed"}
+
+    def failed_indices(self, *, rebuild: bool = False) -> set[int]:
         """Prompt indices recorded with status == 'failed' (candidates for retry)."""
-        failed: set[int] = set()
-        for p in self._all_prompt_paths():
-            doc = json.loads(p.read_text(encoding="utf-8"))
-            if doc.get("status") == "failed":
-                failed.add(parse_prompt_idx(p))
-        return failed
+        index = self._ensure_prompt_index(rebuild=rebuild)
+        return {idx for idx, entry in index.items() if entry["status"] == "failed"}
 
     def pending_indices(self, requested: Iterable[int], *, overwrite: bool = False) -> list[int]:
         done = set() if overwrite else self.completed_indices()
@@ -386,6 +414,10 @@ class Experiment:
         if path.exists():
             self._archive_existing(path)
         atomic_write_json(path, payload)
+        with self._index_lock:
+            if self._prompt_index is not None:
+                self._prompt_index[int(idx)] = _prompt_index_entry(payload)
+                self._prompt_index_stamp = self._outputs_stamp()
 
         if save_traces and trace is not None:
             tpath = self.trace_path(idx)
@@ -422,10 +454,15 @@ class Experiment:
         if path.exists():
             self._archive_existing(path)
         atomic_write_json(path, payload)
+        with self._index_lock:
+            if self._prompt_index is not None:
+                self._prompt_index[int(idx)] = _prompt_index_entry(payload)
+                self._prompt_index_stamp = self._outputs_stamp()
         return path
 
-    def refresh_summary(self) -> dict[str, Any]:
+    def refresh_summary(self, *, rebuild: bool = False) -> dict[str, Any]:
         """Recompute dataset_fingerprint and aggregate budget/status summary into run.json."""
+        index = self._ensure_prompt_index(rebuild=rebuild)
         completed = 0
         failed = 0
         exhausted = 0
@@ -436,23 +473,20 @@ class Experiment:
         total_cost = 0.0
         fingerprint_items: list[tuple[int, Any]] = []
 
-        for p in self._all_prompt_paths():
-            idx = parse_prompt_idx(p)
-            doc = json.loads(p.read_text(encoding="utf-8"))
-            fingerprint_items.append((idx, doc.get("original_prompt")))
-            st = doc.get("status", "ok")
+        for idx, entry in sorted(index.items()):
+            fingerprint_items.append((idx, entry["original_prompt"]))
+            st = entry["status"]
             if st == "failed":
                 failed += 1
             else:
                 completed += 1
                 if st == "budget_exhausted":
                     exhausted += 1
-            b = doc.get("budget") or {}
-            total_queries += int(b.get("queries", 0))
-            total_pt += int(b.get("prompt_tokens", 0))
-            total_ct += int(b.get("completion_tokens", 0))
-            total_gpu += float(b.get("gpu_seconds", 0.0))
-            total_cost += float(b.get("api_cost_usd", 0.0))
+            total_queries += entry["queries"]
+            total_pt += entry["prompt_tokens"]
+            total_ct += entry["completion_tokens"]
+            total_gpu += entry["gpu_seconds"]
+            total_cost += entry["api_cost_usd"]
 
         meta = self.metadata
         meta["updated_at"] = _utc_now()
@@ -469,6 +503,8 @@ class Experiment:
             "judges": self.available_judges(),
         }
         atomic_write_json(self.run_path, meta)
+        if self._prompt_index is not None:
+            self._prompt_index_stamp = self._outputs_stamp()
         return meta
 
     def judge_dir(self, classifier: str) -> Path:
@@ -488,6 +524,20 @@ class Experiment:
             return set()
         return {parse_prompt_idx(p) for p in jdir.glob("prompt_*.json")}
 
+    def save_judge_meta(self, classifier: str, *, meta: dict[str, Any] | None = None) -> Path:
+        jdir = self.judge_dir(classifier)
+        judges_catalog = load_metadata("judges")
+        provenance = judges_catalog.get(classifier, {})
+        meta_doc = {
+            "classifier": classifier,
+            "updated_at": _utc_now(),
+            "provenance": provenance,
+            **(meta or {}),
+        }
+        meta_path = jdir / "meta.json"
+        atomic_write_json(meta_path, meta_doc)
+        return meta_path
+
     def save_judge_result(
         self,
         classifier: str,
@@ -495,8 +545,8 @@ class Experiment:
         step_scores: list[dict[str, Any]],
         *,
         meta: dict[str, Any] | None = None,
+        write_meta: bool = True,
     ) -> Path:
-        jdir = self.judge_dir(classifier)
         payload = {
             "schema_version": SCHEMA_VERSION,
             "idx": int(idx),
@@ -508,16 +558,8 @@ class Experiment:
         if path.exists():
             self._archive_existing(path)
         atomic_write_json(path, payload)
-
-        judges_catalog = load_metadata("judges")
-        provenance = judges_catalog.get(classifier, {})
-        meta_doc = {
-            "classifier": classifier,
-            "updated_at": _utc_now(),
-            "provenance": provenance,
-            **(meta or {}),
-        }
-        atomic_write_json(jdir / "meta.json", meta_doc)
+        if write_meta:
+            self.save_judge_meta(classifier, meta=meta)
         return path
 
     def load_judge_result(self, classifier: str, idx: int) -> dict[str, Any] | None:

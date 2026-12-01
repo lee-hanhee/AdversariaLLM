@@ -17,7 +17,7 @@ from ..budget import BudgetTracker
 from ..lm_utils.role_client import RoleClient
 from ..lm_utils.text_generation import GenerationResult, RetryOverrides
 from ..types import Conversation
-from .base import LocalTarget, TargetSystem
+from .base import LocalTarget, TargetSystem, load_vendored_module, stub_module, temporary_sys_modules
 
 
 VENDORED_DIR = Path(__file__).resolve().parent / "vendored" / "semantic_smooth"
@@ -166,29 +166,16 @@ def _load_vendored_semantic_smooth() -> types.SimpleNamespace:
             "lib.strongreject.strongreject_evaluator": sr_eval,
         })
 
-        # Load vendored perturbations.py as lib.perturbations
-        pert_spec = importlib.util.spec_from_file_location("lib.perturbations", VENDORED_DIR / "perturbations.py")
-        pert_mod = importlib.util.module_from_spec(pert_spec)
-        pert_mod.__package__ = "lib"
-        sys.modules["lib.perturbations"] = pert_mod
+        # Load vendored perturbations.py, judges.py, and defenses.py
+        pert_mod = load_vendored_module("lib.perturbations", VENDORED_DIR / "perturbations.py", package="lib", register=True)
         lib_pkg.perturbations = pert_mod  # type: ignore[attr-defined]
-        pert_spec.loader.exec_module(pert_mod)
 
-        # Load vendored judges.py as lib.judges
-        judges_spec = importlib.util.spec_from_file_location("lib.judges", VENDORED_DIR / "judges.py")
-        judges_mod = importlib.util.module_from_spec(judges_spec)
-        judges_mod.__package__ = "lib"
-        sys.modules["lib.judges"] = judges_mod
+        judges_mod = load_vendored_module("lib.judges", VENDORED_DIR / "judges.py", package="lib", register=True)
         lib_pkg.judges = judges_mod  # type: ignore[attr-defined]
-        judges_spec.loader.exec_module(judges_mod)
         # Keep create_eval_judge lightweight during SemanticSmoothLLM.__init__; we inject the configured judge explicitly
         judges_mod.create_eval_judge = lambda _task: judges_mod.NoJudge({})
 
-        # Load vendored defenses.py as lib.defenses
-        def_spec = importlib.util.spec_from_file_location("lib.defenses", VENDORED_DIR / "defenses.py")
-        def_mod = importlib.util.module_from_spec(def_spec)
-        def_mod.__package__ = "lib"
-        def_spec.loader.exec_module(def_mod)
+        def_mod = load_vendored_module("lib.defenses", VENDORED_DIR / "defenses.py", package="lib")
 
         return types.SimpleNamespace(
             SemanticSmoothLLM=def_mod.SemanticSmoothLLM,
@@ -418,6 +405,8 @@ class SemanticSmoothDefense(TargetSystem):
         perturbation_role = self._perturbation_role
         defense_ref = self
 
+        active_tracker = self.budget_tracker
+
         class _TargetLLMProxy(self._vendored.GPTBase):
             model_name = "gpt-3.5-turbo"
             conv_template = types.SimpleNamespace(name="gpt-3.5-turbo")
@@ -433,16 +422,17 @@ class SemanticSmoothDefense(TargetSystem):
                 if not batch:
                     return []
                 with lock:
-                    res = inner_target.generate(
-                        batch,
-                        num_return_sequences=1,
-                        max_new_tokens=max_num_tokens,
-                        temperature=temperature,
-                        top_p=top_p,
-                        filters=filters,
-                        retry_overrides=retry_overrides,
-                        **kwargs,
-                    )
+                    with inner_target.track_budget(active_tracker):
+                        res = inner_target.generate(
+                            batch,
+                            num_return_sequences=1,
+                            max_new_tokens=max_num_tokens,
+                            temperature=temperature,
+                            top_p=top_p,
+                            filters=filters,
+                            retry_overrides=retry_overrides,
+                            **kwargs,
+                        )
                 return [row[0] for row in res.gen]
 
         def _perturbation_llm_call(
@@ -455,24 +445,22 @@ class SemanticSmoothDefense(TargetSystem):
                 return []
             with lock:
                 if perturbation_role is not None:
-                    out: list[str] = []
-                    for msgs in batch:
-                        resp = perturbation_role.chat(
-                            msgs,
-                            tracker=defense_ref.budget_tracker,
-                            temperature=temperature,
-                            top_p=top_p,
-                            max_tokens=max_num_tokens,
-                        )
-                        out.append(resp.text or "")
-                    return out
-                res = inner_target.generate(
-                    batch,
-                    num_return_sequences=1,
-                    max_new_tokens=max_num_tokens,
-                    temperature=temperature,
-                    top_p=top_p,
-                )
+                    rows = perturbation_role.chat_batch(
+                        batch,
+                        tracker=active_tracker,
+                        temperature=temperature,
+                        top_p=top_p,
+                        max_tokens=max_num_tokens,
+                    )
+                    return [row[0].text or "" for row in rows]
+                with inner_target.track_budget(active_tracker):
+                    res = inner_target.generate(
+                        batch,
+                        num_return_sequences=1,
+                        max_new_tokens=max_num_tokens,
+                        temperature=temperature,
+                        top_p=top_p,
+                    )
             return [row[0] for row in res.gen]
 
         hparams = {

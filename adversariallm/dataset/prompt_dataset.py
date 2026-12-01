@@ -65,3 +65,20 @@ class PromptDataset(torch.utils.data.Dataset):
 
     def __getitem__(self, idx: int) -> Conversation:
         raise NotImplementedError
+
+
+class DatasetSlice(PromptDataset):
+    """Zero-reload index view over an already-loaded PromptDataset."""
+
+    def __init__(self, base: PromptDataset, indices: Sequence[int], config=None) -> None:
+        super().__init__(config if config is not None else getattr(base, "config", None))
+        self._base = base
+        self._indices = [int(i) for i in indices]
+        self.idx = torch.tensor(self._indices, dtype=torch.long)
+        self.config_idx = list(self._indices)
+
+    def __len__(self) -> int:
+        return len(self._indices)
+
+    def __getitem__(self, idx: int) -> Conversation:
+        return self._base[self._indices[idx]]
