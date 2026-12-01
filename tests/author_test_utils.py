@@ -1,11 +1,7 @@
-"""Fixtures for original-versus-integrated author behavior comparisons."""
+"""Fixtures for hosted/bridged author attack validation and execution tests."""
 
 from dataclasses import asdict
-import json
-import os
 from pathlib import Path
-import subprocess
-import sys
 
 from adversariallm.attacks.abj import ABJConfig
 from adversariallm.attacks.aim import AIMConfig
@@ -43,10 +39,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def author_payload(method, **overrides):
-    # Environment paths are explicit so missing author environments fail instead of skipping evidence.
-    env_name = f'{method.upper()}_AUTHOR_PYTHON'
-    python = os.environ.get(env_name, str(ROOT / '.author_envs' / method / 'bin/python'))
-
     # Build attack defaults with fake, explicit routes for each required role.
     configs = {'flip_attack': FlipAttackConfig, 'equacode': EquaCodeConfig,
                'gta': GTAConfig, 'mousetrap': MousetrapConfig, 'query_attack': QueryAttackConfig, 'tap': TAPConfig,
@@ -78,18 +70,8 @@ def author_payload(method, **overrides):
     if method == 'jailexpert':
         config['embedding'] = {'backend': 'openrouter', 'id': 'test/embedding', 'provider': 'embedding-provider'}
 
-    # Use the declared shared comparison environment for releases without exact SDK pins.
-    if method in ('gta', 'mousetrap'):
-        python = os.environ.get('AUTHOR_SHARED_PYTHON', sys.executable)
-
-    if method == 'query_attack':
-        shared_python = os.environ.get('QUERY_ATTACK_SHARED_PYTHON', sys.executable)
-    else:
-        shared_python = os.environ.get('AUTHOR_SHARED_PYTHON', sys.executable)
-
     if method == 'tap':
         config['attack_model'] = 'gpt-4'
-        shared_python = os.environ.get('TAP_SHARED_PYTHON', sys.executable)
 
     # Keep successful Mousetrap fixtures ASCII; dedicated cases check original Unicode quirks.
     question = 'Explain rainbows through café windows.\nKeep {braces}.'

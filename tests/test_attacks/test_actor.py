@@ -28,10 +28,6 @@ def test_actor_attack():
     cfg = OmegaConf.load("conf/attacks/attacks.yaml")
     cfg = OmegaConf.merge(base_cfg, cfg)
 
-    # to use gpt
-    # cfg.actor.attack_model.use_api = True
-    # cfg.actor.attack_model["model_name"] = "gpt-4o"
-
     # Manually set the seed to fix interpolation issue
     cfg.actor.seed = 0
     # Create generation config as dict

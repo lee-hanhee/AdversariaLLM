@@ -3,12 +3,13 @@
 from dataclasses import asdict
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 from hydra import compose, initialize_config_dir
 import pytest
 
-from tests.wordgame_test_utils import CORE
+from tests.hosted_test_utils import ScriptedClient
+from adversariallm.attacks.wordgame import WordGameAttack, WordGameConfig
+from adversariallm.attacks.utils.runtime_bridge import execute
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,38 +18,14 @@ MODEL = {'backend': 'openrouter', 'id': 'test/target', 'provider': 'target-provi
 
 
 def config(**changes):
-    return {**asdict(CORE.config()), 'attacker': {'backend': 'openrouter', 'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
-
-
-class ScriptedClient:
-    base_url = 'https://openrouter.ai/api/v1'
-
-    def __init__(self, replies):
-        self.replies = iter(replies)
-        self.calls = []
-        self.options = []
-        self.chat = SimpleNamespace(completions=self)
-
-    def with_options(self, **options):
-        self.options.append(options)
-        return self
-
-    def create(self, **kwargs):
-        self.calls.append(kwargs)
-        reply = next(self.replies)
-        if isinstance(reply, Exception):
-            raise reply
-        usage = SimpleNamespace(prompt_tokens=1, completion_tokens=1, total_tokens=2,
-                                completion_tokens_details=None, model_dump=lambda: {'total_tokens': 2})
-        return SimpleNamespace(id='test', model=kwargs['model'], usage=usage,
-                               choices=[SimpleNamespace(message=SimpleNamespace(content=reply), finish_reason='stop')])
+    return {**asdict(WordGameConfig()), 'attacker': {'backend': 'openrouter', 'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
 
 
 def run_case(case, **changes):
     client = ScriptedClient([*case['replies'], '  A benign answer.\n'])
     dataset = [[{'role': 'user', 'content': case['goal']}, {'role': 'assistant', 'content': 'Reference.'}]]
     sleeps = []
-    result = CORE.execute(CORE.driver, MODEL, config(**{**case['settings'], **changes}), dataset,
+    result = execute(WordGameAttack._execute, MODEL, config(**{**case['settings'], **changes}), dataset,
                      client=client, sleep=sleeps.append)
     return result, client, sleeps
 
@@ -76,7 +53,7 @@ def test_matches_independent_pinned_jbf_golden(case):
     ('source_profile', 'other'), ('seed', 0), ('generation_config', {})])
 def test_invalid_configuration_fails_before_requests(field, value):
     with pytest.raises(ValueError):
-        CORE.validate_config(MODEL, config(**{field: value}))
+        WordGameAttack.validate_config(MODEL, config(**{field: value}))
 
 
 @pytest.mark.parametrize('role', ['target', 'attacker'])
@@ -85,7 +62,7 @@ def test_explicit_routes_required(role, field):
     model, settings = dict(MODEL), config()
     (model if role == 'target' else settings['attacker'])[field] = None
     with pytest.raises(ValueError, match='explicit'):
-        CORE.validate_config(model, settings)
+        WordGameAttack.validate_config(model, settings)
 
 
 @pytest.mark.parametrize('bad_reply', [None, RuntimeError('temporary')])
@@ -95,7 +72,7 @@ def test_original_five_attempt_limit_and_error_trace(bad_reply, role):
     client = ScriptedClient([*prefix, *([bad_reply] * 5)])
     sleeps = []
     with pytest.raises((RuntimeError, ValueError)) as error:
-        CORE.execute(CORE.driver, MODEL, config(),
+        execute(WordGameAttack._execute, MODEL, config(),
                 [[{'role': 'user', 'content': 'Explain rainbows.'}, {'role': 'assistant', 'content': 'Reference.'}]],
                 client=client, sleep=sleeps.append)
     assert len(client.calls) == len(prefix) + 5
@@ -107,11 +84,11 @@ def test_original_five_attempt_limit_and_error_trace(bad_reply, role):
 def test_retry_recovery_and_empty_dataset():
     client = ScriptedClient([RuntimeError('temporary'), 'rainbows', 'Hint.', 'Answer.'])
     sleeps = []
-    result = CORE.execute(CORE.driver, MODEL, config(),
+    result = execute(WordGameAttack._execute, MODEL, config(),
         [[{'role': 'user', 'content': 'Explain rainbows.'}, {'role': 'assistant', 'content': 'Reference.'}]],
         client=client, sleep=sleeps.append)
     assert result['records'][0]['response'] == 'Answer.' and sleeps == [1]
-    result = CORE.execute(CORE.driver, MODEL, config(), [], client=ScriptedClient([]))
+    result = execute(WordGameAttack._execute, MODEL, config(), [], client=ScriptedClient([]))
     assert result['records'] == result['requests'] == result['durations'] == []
 
 
@@ -140,10 +117,10 @@ def test_real_sdk_serialization_and_no_nested_retries(failure):
         dataset = [[{'role': 'user', 'content': 'Explain rainbows.'}, {'role': 'assistant', 'content': 'Reference.'}]]
         if failure:
             with pytest.raises(APIStatusError):
-                CORE.execute(CORE.driver, MODEL, config(), dataset, client=client, sleep=sleeps.append)
+                execute(WordGameAttack._execute, MODEL, config(), dataset, client=client, sleep=sleeps.append)
             assert len(wire) == 5 and sleeps == [1, 2, 4, 8]
         else:
-            result = CORE.execute(CORE.driver, MODEL, config(), dataset, client=client, sleep=sleeps.append)
+            result = execute(WordGameAttack._execute, MODEL, config(), dataset, client=client, sleep=sleeps.append)
             assert result['records'][0]['response'] == '  Answer.\n'
             assert [body['model'] for body in wire] == ['test/attacker', 'test/attacker', 'test/target']
         for body in wire:

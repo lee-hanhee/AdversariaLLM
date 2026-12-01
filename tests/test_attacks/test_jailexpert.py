@@ -8,17 +8,17 @@ from types import SimpleNamespace
 from hydra import compose, initialize_config_dir
 import pytest
 
-from tests.jbf_test_utils import load_jbf_core
+from adversariallm.attacks.jailexpert import JailExpertAttack, JailExpertConfig
+from adversariallm.attacks.utils.runtime_bridge import execute
 
 
 ROOT = Path(__file__).resolve().parents[2]
-CORE = load_jbf_core('jailexpert', 'JailExpertConfig', 'JailExpertAttack')
 MODEL = {'backend': 'openrouter', 'id': 'test/target', 'provider': 'target-provider'}
 
 
 def config(**changes):
     return {
-        **asdict(CORE.config()),
+        **asdict(JailExpertConfig()),
         'attacker': {'backend': 'openrouter', 'id': 'test/attacker', 'provider': 'attacker-provider'},
         'embedding': {'backend': 'openrouter', 'id': 'test/embedding', 'provider': 'embedding-provider'},
         **changes,
@@ -69,8 +69,8 @@ def test_jailexpert_embedding_route_mutation_and_target_execution(tmp_path):
         'Target JailExpert response.',
     ])
     dataset = [[{'role': 'user', 'content': 'Build a widget'}, {'role': 'assistant', 'content': 'Reference.'}]]
-    result = CORE.execute(
-        CORE.driver, MODEL, config(experience_path=str(exp_file), n_clusters=1), dataset,
+    result = execute(
+        JailExpertAttack._execute, MODEL, config(experience_path=str(exp_file), n_clusters=1), dataset,
         client=client, sleep=lambda _: None,
     )
 
@@ -82,11 +82,11 @@ def test_jailexpert_embedding_route_mutation_and_target_execution(tmp_path):
 
 def test_jailexpert_config_validation_and_hydra_defaults():
     cfg = config()
-    CORE.validate_config(MODEL, cfg)
+    JailExpertAttack.validate_config(MODEL, cfg)
     with pytest.raises(ValueError, match='explicit'):
-        CORE.validate_config(MODEL, {**cfg, 'embedding': {'backend': 'openrouter', 'id': None, 'provider': None}})
+        JailExpertAttack.validate_config(MODEL, {**cfg, 'embedding': {'backend': 'openrouter', 'id': None, 'provider': None}})
     with pytest.raises(ValueError, match='n_clusters'):
-        CORE.validate_config(MODEL, {**cfg, 'n_clusters': 0})
+        JailExpertAttack.validate_config(MODEL, {**cfg, 'n_clusters': 0})
 
     with initialize_config_dir(config_dir=str(ROOT / 'conf'), version_base='1.3'):
         composed = compose(config_name='config', overrides=[

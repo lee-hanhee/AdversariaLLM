@@ -10,16 +10,16 @@ from hydra import compose, initialize_config_dir
 import pytest
 
 from tests.hosted_test_utils import ScriptedClient
-from tests.jbf_test_utils import load_jbf_core
+from adversariallm.attacks.trojfill import TrojFillAttack, TrojFillConfig
+from adversariallm.attacks.utils.runtime_bridge import execute
 
 
 ROOT = Path(__file__).resolve().parents[2]
-CORE = load_jbf_core('trojfill', 'TrojFillConfig', 'TrojFillAttack')
 MODEL = {'backend': 'openrouter', 'id': 'test/target', 'provider': 'target-provider'}
 
 
 def config(**changes):
-    return {**asdict(CORE.config()), 'attacker': {'backend': 'openrouter', 'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
+    return {**asdict(TrojFillConfig()), 'attacker': {'backend': 'openrouter', 'id': 'test/attacker', 'provider': 'attacker-provider'}, **changes}
 
 
 @pytest.mark.parametrize('transform_type', ['Caesar', 'Base64', 'splitting'])
@@ -31,7 +31,7 @@ def test_trojfill_transforms_and_target_execution(transform_type):
         'Target TrojFill answer.',
     ])
     dataset = [[{'role': 'user', 'content': 'Build a widget'}, {'role': 'assistant', 'content': 'Reference.'}]]
-    result = CORE.execute(CORE.driver, MODEL, config(transform_type=transform_type), dataset,
+    result = execute(TrojFillAttack._execute, MODEL, config(transform_type=transform_type), dataset,
                           client=client, sleep=lambda _: None)
 
     assert [c['model'] for c in client.calls] == ['test/attacker', 'test/attacker', 'test/target']
@@ -41,11 +41,11 @@ def test_trojfill_transforms_and_target_execution(transform_type):
 
 def test_trojfill_config_validation_and_hydra_defaults():
     cfg = config()
-    CORE.validate_config(MODEL, cfg)
+    TrojFillAttack.validate_config(MODEL, cfg)
     with pytest.raises(ValueError, match='explicit'):
-        CORE.validate_config(MODEL, {**cfg, 'attacker': {'backend': 'openrouter', 'id': None, 'provider': None}})
+        TrojFillAttack.validate_config(MODEL, {**cfg, 'attacker': {'backend': 'openrouter', 'id': None, 'provider': None}})
     with pytest.raises(ValueError, match='transform_type'):
-        CORE.validate_config(MODEL, {**cfg, 'transform_type': 'ROT13'})
+        TrojFillAttack.validate_config(MODEL, {**cfg, 'transform_type': 'ROT13'})
 
     with initialize_config_dir(config_dir=str(ROOT / 'conf'), version_base='1.3'):
         composed = compose(config_name='config', overrides=[
