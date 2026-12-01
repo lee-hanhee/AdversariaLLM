@@ -60,7 +60,7 @@ def conversation_factory():
     package = Path(__file__).resolve().parents[2] / '.author_envs' / 'tap_fastchat'
     metadata = package / 'fschat-0.2.32.dist-info' / 'METADATA'
     if not metadata.is_file():
-        raise ImportError('Install fschat==0.2.32 with --no-deps --target .author_envs/tap_fastchat; see docs/author_execution.md.')
+        raise ImportError('Install fschat==0.2.32 with --no-deps --target .author_envs/tap_fastchat; see docs/attacks.md.')
 
     # Import the exact standard-library-only conversation module without FastChat model-server imports.
     source = package / 'fastchat' / 'conversation.py'

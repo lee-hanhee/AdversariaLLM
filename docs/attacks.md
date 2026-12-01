@@ -5,7 +5,6 @@ Every new attack in `AdversariaLLM` is integrated directly from its **upstream r
 - **Catalogs**: [`data/metadata/attacks.toml`](../data/metadata/attacks.toml) (and sibling catalogs `defenses.toml`, `judges.toml`, `datasets.toml`)
 - **Upstream file pins**: [`verification/pins.toml`](../verification/pins.toml)
 - **Deviations log**: [docs/changes.md](changes.md)
-- **Historical hosted-author notes**: [docs/author_execution.md](author_execution.md)
 - **Defenses SOP**: [docs/defenses.md](defenses.md)
 
 ## Golden Reference Implementations
@@ -99,3 +98,16 @@ Update the `### <name>` section in [docs/changes.md](changes.md) with a concise 
    python -m adversariallm lint <name> --smoke
    python -m pytest -q tests/test_metadata.py tests/test_source_verification.py tests/test_attacks/test_<name>.py
    ```
+
+---
+
+## Attack-Specific Optional Setup
+
+- **TAP (`tap`)**: Uses the upstream FastChat conversation templates (`fschat==0.2.32`) without pulling FastChat's incompatible server/Pydantic dependencies. Install into an isolated directory from the repo root:
+  ```bash
+  python -m pip install --no-deps --target .author_envs/tap_fastchat fschat==0.2.32
+  ```
+- **WordGame (`wordgame`)**: Offline golden fixtures live in `tests/wordgame_cases.json`; regenerate from a pinned local Jailbreak-Foundry checkout with:
+  ```bash
+  python verification/wordgame/generate_cases.py --official-repo /path/to/Jailbreak-Foundry
+  ```

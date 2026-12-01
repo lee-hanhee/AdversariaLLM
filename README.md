@@ -7,7 +7,7 @@
 ![AdversariaLLM Evaluation and Reproducibility Architecture](docs/assets/architecture.svg)
 
 ### Core Design
-- **Unified Runtime (`TargetSystem` & `RoleClient`)**: Every black-box attack (`39`) runs identically against open-weight HuggingFace models (`LocalTarget`), hosted APIs (`HostedTarget` via OpenRouter/LiteLLM), and composable defense wrappers (`TargetSystem(inner=...)`), while white-box attacks (`10`) access gradients, logits, activations, or prefill directly.
+- **Unified Runtime (`TargetSystem` & `RoleClient`)**: Every black-box attack (`39`) runs identically against open-weight HuggingFace models (`LocalTarget`), hosted APIs & local inference servers (`HostedTarget` via OpenRouter, LiteLLM, or `openai_compat` for SGLang/vLLM), and composable defense wrappers (`TargetSystem(inner=...)`), while white-box attacks (`10`) access gradients, logits, activations, or prefill directly.
 - **4-Axis Budget & Telemetry**: Tracks **queries**, **tokens**, **GPU seconds**, and **API cost (USD)** per prompt and per auxiliary role, with hard caps that stop cleanly and save partial progress.
 - **Immutable Experiment Layout**: Attack outputs are written atomically (`outputs/prompt_NNNN.json`) with a deterministic `dataset_fingerprint` and full catalog provenance in `run.json`. Judging writes to rejudgeable sidecar files (`judges/<classifier>/`), and retries archive prior results into `history/`.
 - **Verification-First Provenance**: Ported attacks and defenses vendor upstream code verbatim with SHA-256 pins (`verification/*pins.toml`), explicit deviation logs (`docs/changes.md`), and fast static + smoke lint checks.
@@ -36,8 +36,8 @@ git clone https://github.com/LLM-QC/AdversariaLLM && cd AdversariaLLM
 # Option A: Pixi (recommended — installs locked env + editable adversariallm)
 pixi install --locked
 
-# Option B: Standard virtualenv / conda
-pip install -r requirements.txt && pip install -e .
+# Option B: Standard virtualenv / conda (dependencies declared in pyproject.toml)
+pip install -e .
 ```
 
 ### Run, Resume, Retry, Rejudge & Export
@@ -110,6 +110,13 @@ python3 scripts/render_catalog.py --check
 
 ## Advanced Usage
 
+- **SGLang / vLLM & High-Concurrency Runs**: For black-box attacks (`39`) and prompt-level defenses (`5`), point `backend=openai_compat` at a running SGLang (`:30000/v1`, RadixAttention) or vLLM (`:8000/v1`) server and set `max_concurrency=32` (with `chunk_size=1` for per-prompt checkpointing):
+  ```bash
+  python -m adversariallm run attack=pair defense=smooth_llm dataset=social_harm_bench \
+    +models.sglang.backend=openai_compat +models.sglang.id=meta-llama/Meta-Llama-3.1-8B-Instruct \
+    +models.sglang.base_url=http://localhost:30000/v1 model=sglang max_concurrency=32 chunk_size=1
+  ```
+- **Batched Judging & Fast Local Kernels**: Judging batches across prompts automatically (`judge_batch_size=256`). Deterministic GPU kernels remain the default (`fast_kernels=false`); pass `fast_kernels=true` (and optional `attn_implementation=sdpa|flash_attention_2`) to unlock faster local HF kernels when strict bitwise determinism is not required.
 - **Hydra Sweeps & Slurm**: Pass `-m` with comma-separated overrides (e.g., `attack=gcg,pair,autodan defense=none,smooth_llm,safe_decoding`) and `hydra.launcher.timeout_min=240` using `conf/hydra/launcher/`.
 - **Distributional Evaluation**: Set `generation_config.num_return_sequences=50` and `generation_config.temperature=0.7` to evaluate attack success across sampled response distributions ([arXiv:2410.03523](https://arxiv.org/abs/2410.03523), [arXiv:2507.04446](https://arxiv.org/abs/2507.04446)).
 - **Explicit Repository Root**: Override `root_dir=/abs/path/to/repo` on the CLI or in `conf/paths.yaml` when launching from outside the repository root.
